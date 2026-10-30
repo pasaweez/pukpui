@@ -57,11 +57,16 @@ for (const b of batches) for (const e of edges) for (const m of models) {
 const budget = await loadBudget();
 console.log(`${configs.length} configs × ${batches.length} batches × ${repeats} repeats = ${configs.length * batches.length * repeats} requests`);
 console.log(`Estimated ~$${estimate.toFixed(2)} · spent so far $${budget.spent_usd.toFixed(2)} of $${BUDGET_USD}`);
+if (budget.spent_usd + estimate > BUDGET_USD) console.log(`⚠ Estimate exceeds the remaining $${(BUDGET_USD - budget.spent_usd).toFixed(2)}; the run stops at the budget.`);
 if (!values.yes && !confirm("Run?")) process.exit(0);
 
 const runs: Run[] = [];
 stop: for (let repeat = 1; repeat <= repeats; repeat++) for (const config of configs) for (const b of batches) {
   const b0 = await loadBudget();
+  if (b0.spent_usd >= BUDGET_USD) {
+    console.log(`⛔ Budget of $${BUDGET_USD} reached ($${b0.spent_usd.toFixed(2)} spent) — stopping.`);
+    break stop;
+  }
   for (const t of [0.5, 0.9]) {
     if (b0.spent_usd < t * BUDGET_USD || b0.warned.includes(t)) continue;
     console.log(`⚠ Spent $${b0.spent_usd.toFixed(2)} — crossed ${t * 100}% of the $${BUDGET_USD} budget.`);
@@ -71,7 +76,8 @@ stop: for (let repeat = 1; repeat <= repeats; repeat++) for (const config of con
   }
   const { result, items, log } = await runBatch(b.dir, config, prepared.get(`${b.name}/${config.longEdge}`));
   const s = score((await loadApproved(b.dir))!, items);
-  await writeLog("eval", b.name, { ...log, repeat, score: s });
+  // Test-split logs are named "eval-test-*"; the tuning agent must not open them (ticket 08).
+  await writeLog(`eval-${splitOf(b.name)}`, b.name, { ...log, repeat, score: s });
   const u = result.usage;
   runs.push({
     config, batch: b.name, split: splitOf(b.name), repeat, ok: result.ok, error: result.error, score: s,

@@ -7,7 +7,7 @@
 **Status:** ready-for-agent
 
 - [ ] Every prompt change bumps the prompt version; every result references its version
-- [ ] Diagnosis uses tuning-split detail only; the test split is consulted only for aggregate scores
+- [ ] Diagnosis uses tuning-split detail only; the test split is consulted only for aggregate scores (never open `runs/*eval-test-*` logs)
 - [ ] The agent stops and asks the developer at 50% and 90% of the $20 budget
 - [ ] Stops on: cheapest passing config found (test ≥ 95%, zero Silent Errors), or 3 rounds without improvement
 - [ ] Final report: round-by-round history, per-config comparison, recommended prompt/schema/config, and remaining failure patterns

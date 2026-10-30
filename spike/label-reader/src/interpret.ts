@@ -1,6 +1,6 @@
 import type { RawItem, RawOutput, ShelfLife } from "./read";
 
-export type Flag = "no_reminder_date" | "too_old" | "too_far" | "low_confidence";
+export type Flag = "no_reminder_date" | "unreadable_date" | "too_old" | "too_far" | "low_confidence";
 export type Item = RawItem & {
   reminder_date: string | null;
   reminder_source: "exp" | "bbf" | "mfg+shelf_life" | null;
@@ -56,6 +56,9 @@ export function interpret(raw: RawOutput, today: string, barcodes: string[] = []
     if (!date) flags.push("no_reminder_date");
     else if (date < oldest) flags.push("too_old");
     else if (date > latest) flags.push("too_far");
+    // A date that is present but unparseable could have outranked the one used, so never trust it silently.
+    const monthOnly = { exp: "last", bbf: "last", mfg: "first" } as const;
+    if ((["exp", "bbf", "mfg"] as const).some((k) => it[k] !== null && !parse(it[k], monthOnly[k]))) flags.push("unreadable_date");
     if (it.confidence === "low") flags.push("low_confidence");
     return {
       ...it,

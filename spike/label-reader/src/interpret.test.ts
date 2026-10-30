@@ -41,8 +41,9 @@ test("Buddhist Era years that slipped through are converted", () => {
   expect(one({ exp: "2570-02" }).reminder_date).toBe("2027-02-28");
 });
 
-test("invalid dates are treated as unreadable", () => {
-  expect(one({ exp: "2027-13-01" })).toMatchObject({ reminder_date: null, flags: ["no_reminder_date"] });
+test("invalid dates are treated as unreadable and flagged", () => {
+  expect(one({ exp: "2027-13-01" })).toMatchObject({ reminder_date: null, flags: ["no_reminder_date", "unreadable_date"] });
+  expect(one({ exp: "12/03/27", bbf: "2027-05-01" })).toMatchObject({ reminder_date: "2027-05-01", flags: ["unreadable_date"] });
   expect(one({ exp: "2027-02-30" }).reminder_date).toBe(null);
   expect(one({ exp: "12/03/27" }).reminder_date).toBe(null);
 });

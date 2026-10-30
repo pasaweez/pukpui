@@ -26,7 +26,8 @@ export type Score = {
   fields: Record<Field, number>; // exact-match rate over matched Items
 };
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// Sorted keys so a hand-edited {unit, amount} still equals {amount, unit}.
+const same = (a: unknown, b: unknown) => JSON.stringify(a, a && typeof a === "object" ? Object.keys(a).sort() : undefined) === JSON.stringify(b, b && typeof b === "object" ? Object.keys(b).sort() : undefined);
 const overlap = (a: number[], b: number[]) => a.filter((x) => b.includes(x)).length;
 const sameSet = (a: number[], b: number[]) => a.length === b.length && overlap(a, b) === a.length;
 

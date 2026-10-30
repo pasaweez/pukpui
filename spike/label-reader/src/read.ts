@@ -140,11 +140,20 @@ export async function readBatch(client: Anthropic, images: PreparedImage[], hint
   try {
     response = await client.messages.create(request);
     const text = response.content.find((b) => b.type === "text")?.text;
-    const ok = response.stop_reason === "end_turn" && !!text;
+    let output: RawOutput | null = null;
+    let error = `stop_reason=${response.stop_reason}${response.stop_details ? ` ${JSON.stringify(response.stop_details)}` : ""}`;
+    if (response.stop_reason === "end_turn" && text) {
+      try {
+        output = JSON.parse(text);
+      } catch (e) {
+        error = `unparseable output: ${e}`; // billed anyway, so cost below still counts
+      }
+    }
+    const ok = !!output;
     result = {
       ok,
-      output: ok ? (JSON.parse(text!) as RawOutput) : null,
-      error: ok ? null : `stop_reason=${response.stop_reason}${response.stop_details ? ` ${JSON.stringify(response.stop_details)}` : ""}`,
+      output,
+      error: ok ? null : error,
       stopReason: response.stop_reason,
       usage: response.usage,
       costUsd: cost(config.model, response.usage),

@@ -1,3 +1,4 @@
+import { PROMPT_VERSION } from "./read";
 import type { Config } from "./read";
 import type { Field, Score } from "./score";
 
@@ -87,7 +88,7 @@ const cell = (s: unknown) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g
 
 /** Markdown report. Test-split runs contribute aggregate rows only — never names, raw text, batch names, or errors. */
 export function report(runs: Run[]): string {
-  const out: string[] = [];
+  const out: string[] = [`Prompt version: ${PROMPT_VERSION}`];
   for (const split of ["tuning", "test"] as const) {
     const rs = runs.filter((r) => r.split === split);
     if (rs.length) out.push(`## ${split} split (${new Set(rs.map((r) => r.batch)).size} batches)\n\n${table(aggregate(rs))}`);
