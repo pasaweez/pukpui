@@ -1,0 +1,166 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { PreparedImage } from "./prepare";
+
+// Pinned so a shell-level ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN (e.g. from an agent harness) can't hijack the spike.
+export const client = () => new Anthropic({ baseURL: "https://api.anthropic.com", authToken: null });
+
+export const PROMPT_VERSION = "v1";
+
+export const SYSTEM = `You read product labels on kitchen items (inside and outside the fridge) from a Photo Batch: photos a Thai user sent at once. Photos are numbered by the "[image N]" marker before each one. Several photos may show the same product (front, back, lid, bottom), in any order.
+
+Return one item per physical product. "images" lists every image id showing that product.
+
+For each item:
+- name: short product name as printed (Thai or English), e.g. "มะนาวดอง ตราเซพแพ็ค".
+- mfg / exp / bbf: dates by the marker printed next to them.
+  - MFG: "MFG", "MFD", "ผลิต", "วันผลิต", "P".
+  - EXP: "EXP", "หมดอายุ", "วันหมดอายุ", "E".
+  - BBF: "BBF", "BB", "BBE", "Best before", "ควรบริโภคก่อน".
+  - Write as YYYY-MM-DD. If the label has only month and year, write YYYY-MM. Do not invent a day.
+  - Thai labels usually print day first (DD/MM/YY). Use month names or impossible values (>12) to resolve order when present.
+  - Buddhist Era years: 4-digit years above 2400 are BE; subtract 543. Two-digit years 50-99 are BE (25YY); 00-49 are CE (20YY).
+  - Absent from the label: null.
+- shelf_life: a keeping period counted from MFG, e.g. "อายุ 12 เดือน", "best within 6 months of manufacture". Otherwise null.
+- unlabeled_dates: dates printed without any marker, in the same format. Never guess their type.
+- raw_text: the date-related text exactly as printed, across all of the item's images, e.g. "MFG 12/03/24 EXP 12/03/26".
+- barcode: one value from the barcode hints for this item's images, or null. Never read barcode digits yourself.
+- confidence: "low" if any date is blurry, cut off, ambiguous in day/month order, or its type is unclear; "medium" if mostly sure; "high" if every date is crisp and unambiguous.
+
+Items with no visible date still count as items.`;
+
+const DATE = { type: ["string", "null"] };
+
+export const SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["items"],
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "images", "barcode", "mfg", "exp", "bbf", "shelf_life", "unlabeled_dates", "raw_text", "confidence"],
+        properties: {
+          name: { type: "string" },
+          images: { type: "array", items: { type: "integer" } },
+          barcode: { type: ["string", "null"] },
+          mfg: DATE,
+          exp: DATE,
+          bbf: DATE,
+          shelf_life: {
+            anyOf: [
+              {
+                type: "object",
+                additionalProperties: false,
+                required: ["amount", "unit"],
+                properties: { amount: { type: "integer" }, unit: { type: "string", enum: ["day", "month", "year"] } },
+              },
+              { type: "null" },
+            ],
+          },
+          unlabeled_dates: { type: "array", items: { type: "string" } },
+          raw_text: { type: "string" },
+          confidence: { type: "string", enum: ["high", "medium", "low"] },
+        },
+      },
+    },
+  },
+};
+
+export type ShelfLife = { amount: number; unit: "day" | "month" | "year" };
+export type RawItem = {
+  name: string;
+  images: number[];
+  barcode: string | null;
+  mfg: string | null;
+  exp: string | null;
+  bbf: string | null;
+  shelf_life: ShelfLife | null;
+  unlabeled_dates: string[];
+  raw_text: string;
+  confidence: "high" | "medium" | "low";
+};
+export type RawOutput = { items: RawItem[] };
+
+export const MODELS = { sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5", opus: "claude-opus-5-5" } as const;
+export type ModelName = keyof typeof MODELS;
+export type Effort = "low" | "medium" | "high";
+export type Config = { model: ModelName; longEdge: number; effort: Effort };
+export type BarcodeHint = { image: number; value: string; format: string };
+
+// $ per 1M tokens (input, output) — re-check pricing before trusting budget numbers.
+export const PRICES: Record<ModelName, [number, number]> = { sonnet: [2, 10], haiku: [0.1, 0.5], opus: [4, 20] };
+
+export function cost(model: ModelName, u: Anthropic.Usage): number {
+  const [inp, out] = PRICES[model];
+  const input = u.input_tokens + (u.cache_creation_input_tokens ?? 0) * 1.25 + (u.cache_read_input_tokens ?? 0) * 0.1;
+  return (input * inp + u.output_tokens * out) / 1e6;
+}
+
+export function buildRequest(images: PreparedImage[], hints: BarcodeHint[], config: Config): Anthropic.MessageCreateParamsNonStreaming {
+  const content: Anthropic.ContentBlockParam[] = images.flatMap((img) => [
+    { type: "text" as const, text: `[image ${img.id}]` },
+    { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: img.jpeg.toString("base64") } },
+  ]);
+  const hintText = hints.length
+    ? hints.map((h) => `image ${h.image}: ${h.value} (${h.format})`).join("\n")
+    : "none found";
+  content.push({ type: "text", text: `Barcode hints:\n${hintText}` });
+  return {
+    model: MODELS[config.model],
+    max_tokens: 16000,
+    // Fixed prefix first so it caches; images and hints are the per-request tail.
+    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+    output_config: { effort: config.effort, format: { type: "json_schema", schema: SCHEMA } },
+    messages: [{ role: "user", content }],
+  };
+}
+
+export type ReadResult = {
+  ok: boolean;
+  output: RawOutput | null;
+  error: string | null;
+  stopReason: string | null;
+  usage: Anthropic.Usage | null;
+  costUsd: number;
+  latencyMs: number;
+};
+
+export async function readBatch(client: Anthropic, images: PreparedImage[], hints: BarcodeHint[], config: Config) {
+  const request = buildRequest(images, hints, config);
+  const started = performance.now();
+  let result: ReadResult;
+  let response: Anthropic.Message | null = null;
+  try {
+    response = await client.messages.create(request);
+    const text = response.content.find((b) => b.type === "text")?.text;
+    const ok = response.stop_reason === "end_turn" && !!text;
+    result = {
+      ok,
+      output: ok ? (JSON.parse(text!) as RawOutput) : null,
+      error: ok ? null : `stop_reason=${response.stop_reason}${response.stop_details ? ` ${JSON.stringify(response.stop_details)}` : ""}`,
+      stopReason: response.stop_reason,
+      usage: response.usage,
+      costUsd: cost(config.model, response.usage),
+      latencyMs: 0,
+    };
+  } catch (e) {
+    result = { ok: false, output: null, error: String(e), stopReason: null, usage: null, costUsd: 0, latencyMs: 0 };
+  }
+  result.latencyMs = Math.round(performance.now() - started);
+  return { result, request, response };
+}
+
+export const RUNS = join(import.meta.dir, "..", "runs");
+
+/** Writes everything about one call (image bytes stripped) to runs/; returns the log path. */
+export async function writeLog(kind: string, batch: string, data: Record<string, unknown>): Promise<string> {
+  await mkdir(RUNS, { recursive: true });
+  const path = join(RUNS, `${new Date().toISOString().replace(/[:.]/g, "-")}-${kind}-${batch}.json`);
+  const strip = (k: string, v: unknown) => (k === "data" && typeof v === "string" && v.length > 1000 ? `<${v.length} b64 chars>` : k === "jpeg" ? undefined : v);
+  await Bun.write(path, JSON.stringify({ prompt_version: PROMPT_VERSION, ...data }, strip, 2));
+  return path;
+}

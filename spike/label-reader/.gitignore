@@ -1,0 +1,8 @@
+# Photos are private: only ground truth and the README under fixtures/ are committed
+fixtures/**
+!fixtures/**/
+!fixtures/README.md
+!fixtures/**/*.json
+runs/
+node_modules/
+.env
