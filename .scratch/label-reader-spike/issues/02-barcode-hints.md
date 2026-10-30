@@ -4,9 +4,9 @@
 
 **Blocked by:** 01 — Read one Photo Batch end to end
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Barcodes are read from original-resolution images, never from resized ones
-- [ ] Hints are included in the request after the fixed prompt prefix (prompt caching still applies)
-- [ ] Each Item's barcode is one of the hinted values or null — never a value the library didn't produce
-- [ ] The run log records library results per image, including images where nothing was found
+- [x] Barcodes are read from original-resolution images, never from resized ones
+- [x] Hints are included in the request after the fixed prompt prefix (prompt caching still applies)
+- [x] Each Item's barcode is one of the hinted values or null — never a value the library didn't produce
+- [x] The run log records library results per image, including images where nothing was found

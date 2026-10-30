@@ -1,7 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
-import type { PreparedImage } from "./prepare";
+import { basename, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { readBarcodes } from "./barcode";
+import { interpret } from "./interpret";
+import { listPhotos, prepareImage, type PreparedImage } from "./prepare";
 
 // Pinned so a shell-level ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN (e.g. from an agent harness) can't hijack the spike.
 export const client = () => new Anthropic({ baseURL: "https://api.anthropic.com", authToken: null });
@@ -162,5 +165,63 @@ export async function writeLog(kind: string, batch: string, data: Record<string,
   const path = join(RUNS, `${new Date().toISOString().replace(/[:.]/g, "-")}-${kind}-${batch}.json`);
   const strip = (k: string, v: unknown) => (k === "data" && typeof v === "string" && v.length > 1000 ? `<${v.length} b64 chars>` : k === "jpeg" ? undefined : v);
   await Bun.write(path, JSON.stringify({ prompt_version: PROMPT_VERSION, ...data }, strip, 2));
+  // Single choke point for spend: every live call is logged, so every live call counts against the budget.
+  const usd = (data.result as ReadResult | undefined)?.costUsd;
+  if (usd) {
+    const b = await loadBudget();
+    await saveBudget({ ...b, spent_usd: b.spent_usd + usd });
+  }
   return path;
+}
+
+export const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
+
+/** Shared CLI flags: [--model sonnet|haiku|opus] [--edge 1568] [--effort low|medium|high]; returns config + positional args. */
+export function cliConfig(usage: string): { config: Config; args: string[] } {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { model: { type: "string", default: "sonnet" }, edge: { type: "string", default: "1568" }, effort: { type: "string", default: "low" } },
+  });
+  if (!positionals.length || !(values.model! in MODELS)) throw new Error(`usage: ${usage} [--model sonnet|haiku|opus] [--edge N] [--effort low|medium|high]`);
+  return { config: { model: values.model as ModelName, longEdge: Number(values.edge), effort: values.effort as Effort }, args: positionals };
+}
+
+/** Photo Batch folder → images resized to `longEdge` + barcode hints from the originals. */
+export async function prepareBatch(dir: string, longEdge: number) {
+  const files = await listPhotos(dir);
+  const images = await Promise.all(files.map((f, i) => prepareImage(i + 1, f, longEdge)));
+  const barcodes = await Promise.all(files.map((f, i) => readBarcodes(i + 1, f))); // per image, [] when none found
+  return { files, images, barcodes, hints: barcodes.flat() };
+}
+export type PreparedBatch = Awaited<ReturnType<typeof prepareBatch>>;
+
+/** Photo Batch folder → prepared images + barcode hints → Claude → Interpret. Everything needed for the log. */
+export async function runBatch(dir: string, config: Config, prepared?: PreparedBatch) {
+  const { files, images, barcodes, hints } = prepared ?? (await prepareBatch(dir, config.longEdge));
+  const date = today();
+  const { result, request, response } = await readBatch(client(), images, hints, config);
+  const items = result.output ? interpret(result.output, date, hints.map((h) => h.value)) : [];
+  return {
+    batch: basename(resolve(dir)), result, items,
+    log: { config, today: date, images, barcodes: barcodes.map((found, i) => ({ image: i + 1, file: files[i], found })), hints, request, response, result, items },
+  };
+}
+
+/** Input tokens for a request, via the free count_tokens endpoint. */
+export async function countInputTokens(c: Anthropic, request: Anthropic.MessageCreateParamsNonStreaming): Promise<number> {
+  const { max_tokens, ...rest } = request;
+  return (await c.messages.countTokens(rest)).input_tokens;
+}
+
+export const BUDGET_USD = 20;
+const BUDGET = join(RUNS, "budget.json");
+export type Budget = { spent_usd: number; warned: number[] }; // warned: thresholds (0.5, 0.9) already confirmed
+
+export async function loadBudget(): Promise<Budget> {
+  const f = Bun.file(BUDGET);
+  return (await f.exists()) ? await f.json() : { spent_usd: 0, warned: [] };
+}
+export async function saveBudget(b: Budget) {
+  await mkdir(RUNS, { recursive: true });
+  await Bun.write(BUDGET, JSON.stringify(b, null, 2));
 }

@@ -4,10 +4,10 @@
 
 **Blocked by:** 01 — Read one Photo Batch end to end
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Draft and approved ground truth are separate files; the draft is never read as ground truth
-- [ ] Ground truth format records, per Item: name, image ids, MFG, EXP, BBF, Shelf Life, Reminder Date
-- [ ] Re-running the draft never overwrites approved ground truth
-- [ ] A listing shows which batches are pending review vs approved
-- [ ] Ground truth files are committed; photos are not
+- [x] Draft and approved ground truth are separate files; the draft is never read as ground truth
+- [x] Ground truth format records, per Item: name, image ids, MFG, EXP, BBF, Shelf Life, Reminder Date
+- [x] Re-running the draft never overwrites approved ground truth
+- [x] A listing shows which batches are pending review vs approved
+- [x] Ground truth files are committed; photos are not

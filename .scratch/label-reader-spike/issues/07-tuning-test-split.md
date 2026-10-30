@@ -4,9 +4,9 @@
 
 **Blocked by:** 06 — Matrix runner with budget control
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Split is deterministic from batch name + seed; adding a batch doesn't change others' assignment
-- [ ] Test-split output contains aggregate metrics only — no per-Item details, raw text, or names
-- [ ] Tuning-split output contains full per-Item error detail including raw label text
-- [ ] The split each batch belongs to is visible in listings
+- [x] Split is deterministic from batch name + seed; adding a batch doesn't change others' assignment
+- [x] Test-split output contains aggregate metrics only — no per-Item details, raw text, or names
+- [x] Tuning-split output contains full per-Item error detail including raw label text
+- [x] The split each batch belongs to is visible in listings
