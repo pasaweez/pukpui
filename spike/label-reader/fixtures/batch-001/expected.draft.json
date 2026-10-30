@@ -249,9 +249,9 @@
       ],
       "mfg": null,
       "exp": null,
-      "bbf": null,
+      "bbf": "2027-04-30",
       "shelf_life": null,
-      "reminder_date": null
+      "reminder_date": "2027-04-30"
     },
     {
       "name": "HARIBO Happy-Cola",
