@@ -7,7 +7,7 @@ const path = await writeLog("read", batch, log);
 
 if (!result.ok) console.error(`FAILED: ${result.error}`);
 console.table(items.map((it) => ({
-  name: it.name, images: it.images.join(","), barcode: it.barcode, exp: it.exp, bbf: it.bbf, bbe: it.bbe, mfg: it.mfg,
+  name: it.name, images: it.images.join(","), barcode: it.barcode, exp: it.exp, bbf: it.bbf, mfg: it.mfg,
   shelf: it.shelf_life && `${it.shelf_life.amount} ${it.shelf_life.unit}`, reminder: it.reminder_date, flags: it.flags.join(","),
 })));
 const u = result.usage;

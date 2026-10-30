@@ -78,10 +78,10 @@ export function aggregate(runs: Run[]): ConfigRow[] {
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
 function table(rows: ConfigRow[]): string {
-  const head = "| config | Reminder Date | min–max | Silent Errors | flagged | missing | extra | grouping | mfg | exp | bbf | bbe | shelf | tokens/Item | $/Item | $/batch | failed |";
+  const head = "| config | Reminder Date | min–max | Silent Errors | flagged | missing | extra | grouping | mfg | exp | bbf | shelf | tokens/Item | $/Item | $/batch | failed |";
   const lines = rows.map((r) =>
-    `| ${r.key} | ${pct(r.accuracy)} (${r.correct}/${r.items}) | ${pct(r.min_accuracy)}–${pct(r.max_accuracy)} | ${r.silent_errors} | ${r.flagged_errors} | ${r.missing} | ${r.extra} | ${pct(r.grouping)} | ${pct(r.fields.mfg)} | ${pct(r.fields.exp)} | ${pct(r.fields.bbf)} | ${pct(r.fields.bbe)} | ${pct(r.fields.shelf_life)} | ${Math.round(r.tokens_per_item)} | ${r.cost_per_item.toFixed(4)} | ${r.cost_per_batch.toFixed(4)} | ${r.failed}/${r.runs} |`);
-  return [head, `|${"---|".repeat(17)}`, ...lines].join("\n");
+    `| ${r.key} | ${pct(r.accuracy)} (${r.correct}/${r.items}) | ${pct(r.min_accuracy)}–${pct(r.max_accuracy)} | ${r.silent_errors} | ${r.flagged_errors} | ${r.missing} | ${r.extra} | ${pct(r.grouping)} | ${pct(r.fields.mfg)} | ${pct(r.fields.exp)} | ${pct(r.fields.bbf)} | ${pct(r.fields.shelf_life)} | ${Math.round(r.tokens_per_item)} | ${r.cost_per_item.toFixed(4)} | ${r.cost_per_batch.toFixed(4)} | ${r.failed}/${r.runs} |`);
+  return [head, `|${"---|".repeat(16)}`, ...lines].join("\n");
 }
 
 const cell = (s: unknown) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");

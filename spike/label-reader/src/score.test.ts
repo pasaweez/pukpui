@@ -4,10 +4,10 @@ import type { Item } from "./interpret";
 import { score } from "./score";
 
 const gt = (o: Partial<GtItem>): GtItem => ({
-  name: "gt", images: [1], mfg: null, exp: null, bbf: null, bbe: null, shelf_life: null, reminder_date: null, ...o,
+  name: "gt", images: [1], mfg: null, exp: null, bbf: null, shelf_life: null, reminder_date: null, ...o,
 });
 const got = (o: Partial<Item>): Item => ({
-  name: "got", images: [1], barcode: null, mfg: null, exp: null, bbf: null, bbe: null, shelf_life: null,
+  name: "got", images: [1], barcode: null, mfg: null, exp: null, bbf: null, shelf_life: null,
   unlabeled_dates: [], raw_text: "", confidence: "high", reminder_date: null, reminder_source: null, flags: [], ...o,
 });
 
@@ -66,12 +66,12 @@ test("per-field exact match over matched Items, null equals null", () => {
     got({ images: [1], mfg: "2026-01-02", exp: null, bbf: "2027-01", shelf_life: { amount: 12, unit: "month" } }),
     got({ images: [2], mfg: null, shelf_life: { amount: 1, unit: "year" } }),
   ]);
-  expect(s.items[0]!.fields).toEqual({ mfg: false, exp: true, bbf: true, bbe: true, shelf_life: true });
+  expect(s.items[0]!.fields).toEqual({ mfg: false, exp: true, bbf: true, shelf_life: true });
   expect(s.items[2]!.fields).toBe(null);
-  expect(s.fields).toEqual({ mfg: 0.5, exp: 1, bbf: 1, bbe: 1, shelf_life: 0.5 });
+  expect(s.fields).toEqual({ mfg: 0.5, exp: 1, bbf: 1, shelf_life: 0.5 });
 });
 
 test("empty read result: everything missing, no division by zero", () => {
   const s = score({ items: [gt({})] }, []);
-  expect(s).toMatchObject({ total: 1, missing: 1, accuracy: 0, grouping: 0, fields: { mfg: 0, exp: 0, bbf: 0, bbe: 0, shelf_life: 0 } });
+  expect(s).toMatchObject({ total: 1, missing: 1, accuracy: 0, grouping: 0, fields: { mfg: 0, exp: 0, bbf: 0, shelf_life: 0 } });
 });

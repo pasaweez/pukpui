@@ -2,7 +2,7 @@ import type { GroundTruth, GtItem } from "./groundtruth";
 import type { Item } from "./interpret";
 
 export type ItemClass = "correct" | "flagged_error" | "silent_error" | "missing" | "extra";
-export const FIELDS = ["mfg", "exp", "bbf", "bbe", "shelf_life"] as const;
+export const FIELDS = ["mfg", "exp", "bbf", "shelf_life"] as const;
 export type Field = (typeof FIELDS)[number];
 
 export type ScoredItem = {

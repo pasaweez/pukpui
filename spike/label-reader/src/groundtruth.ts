@@ -10,7 +10,6 @@ export type GtItem = {
   mfg: string | null;
   exp: string | null;
   bbf: string | null;
-  bbe: string | null;
   shelf_life: ShelfLife | null;
   reminder_date: string | null;
 };
@@ -22,7 +21,7 @@ export const approvedPath = (dir: string) => join(dir, "expected.json");
 
 /** Drops reading-only fields so the draft can be promoted to expected.json as-is. */
 export const toGroundTruth = (items: Item[]): GroundTruth => ({
-  items: items.map(({ name, images, mfg, exp, bbf, bbe, shelf_life, reminder_date }) => ({ name, images, mfg, exp, bbf, bbe, shelf_life, reminder_date })),
+  items: items.map(({ name, images, mfg, exp, bbf, shelf_life, reminder_date }) => ({ name, images, mfg, exp, bbf, shelf_life, reminder_date })),
 });
 
 /** Approved ground truth only — the draft is never read as ground truth. */

@@ -4,7 +4,7 @@ import type { RawItem } from "./read";
 
 const TODAY = "2026-10-30";
 const item = (o: Partial<RawItem>): RawItem => ({
-  name: "x", images: [1], barcode: null, mfg: null, exp: null, bbf: null, bbe: null,
+  name: "x", images: [1], barcode: null, mfg: null, exp: null, bbf: null,
   shelf_life: null, unlabeled_dates: [], raw_text: "", confidence: "high", ...o,
 });
 const one = (o: Partial<RawItem>, barcodes?: string[]) => interpret({ items: [item(o)] }, TODAY, barcodes)[0]!;
@@ -17,13 +17,6 @@ test("Reminder Date order: EXP, then BBF, then MFG + Shelf Life, then null", () 
   expect(one({ mfg: "2026-01-01", shelf_life: { amount: 1, unit: "year" } }))
     .toMatchObject({ reminder_date: "2027-01-01", reminder_source: "mfg+shelf_life" });
   expect(one({ mfg: "2026-01-01" })).toMatchObject({ reminder_date: null, reminder_source: null });
-});
-
-test("BBE ranks after BBF and before MFG + Shelf Life", () => {
-  expect(one({ bbf: "2027-02-01", bbe: "2027-03" })).toMatchObject({ reminder_date: "2027-02-01", reminder_source: "bbf" });
-  expect(one({ bbe: "2027-03", mfg: "2026-01-01", shelf_life: { amount: 1, unit: "year" } }))
-    .toMatchObject({ reminder_date: "2027-03-31", reminder_source: "bbe" });
-  expect(one({ bbe: "31/03/27", mfg: "2026-01-01", shelf_life: { amount: 1, unit: "year" } }).flags).toEqual(["unreadable_date"]);
 });
 
 test("MFG + Shelf Life in days, months (clamped to month end), years", () => {
