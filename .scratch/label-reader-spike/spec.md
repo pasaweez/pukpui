@@ -19,10 +19,10 @@ A standalone experiment tool, separate from the real system. It takes Photo Batc
 5. As a developer, I want the draft ground truth in a separate file from approved ground truth, so that an unreviewed draft is never used for scoring by accident
 6. As a developer, I want Photo Batches without approved ground truth to be skipped during eval, so that scores are not contaminated
 7. As a developer, I want ground truth tracked in git but photos never committed, so that I see the edit history of ground truth without putting hundreds of MB of private photos in the repo
-8. As a developer, I want each Item's reading to include product name, which photos belong to it, MFG, EXP, BBF, Shelf Life, unlabeled dates, raw label text, and confidence, so that I can see what the model actually read
+8. As a developer, I want each Item's reading to include product name, which photos belong to it, MFG, EXP, BBF, BBE, Shelf Life, unlabeled dates, raw label text, and confidence, so that I can see what the model actually read
 9. As a developer, I want fields absent from the label to be null, so that "absent" is distinct from "unreadable" and comparison with ground truth is straightforward
 10. As a developer, I want the model to classify the type of every date it sees, so that mistakes like reading MFG as EXP show up in tests instead of disappearing silently
-11. As a developer, I want code to compute the Reminder Date itself (EXP → BBF → MFG + Shelf Life), so that deterministic work doesn't depend on AI
+11. As a developer, I want code to compute the Reminder Date itself (EXP → BBF → BBE → MFG + Shelf Life), so that deterministic work doesn't depend on AI
 12. As a developer, I want month-and-year-only labels converted by code to the last day of the month, so that it matches the PRD and is verifiable
 13. As a developer, I want Buddhist Era years and two-digit years converted correctly to ISO, so that Thai labels are read correctly
 14. As a developer, I want barcodes read by a library from the original image before resizing, so that the number is either exactly right or absent — never guessed
@@ -30,7 +30,7 @@ A standalone experiment tool, separate from the real system. It takes Photo Batc
 16. As a developer, I want Items whose dates fall outside the PRD range rules or have low confidence to get a Flag, so that the real system's behaviour is simulated
 17. As a developer, I want the primary score to be the share of Items whose Reminder Date matches ground truth exactly, so that it matches the PRD's 95% metric
 18. As a developer, I want the report to separate Silent Errors from flagged errors, so that the truly dangerous errors are visible
-19. As a developer, I want per-field scores (MFG, EXP, BBF, Shelf Life), so that I know where it went wrong, e.g. day/month swapped
+19. As a developer, I want per-field scores (MFG, EXP, BBF, BBE, Shelf Life), so that I know where it went wrong, e.g. day/month swapped
 20. As a developer, I want a Grouping score, so that I know whether Grouping should become a separate call
 21. As a developer, I want product names shown next to ground truth in the report without automatic scoring, so that I can judge by eye whether they're recognizable
 22. As a developer, I want extra or missing Items versus ground truth counted and shown, so that no error slips through
@@ -66,8 +66,8 @@ A standalone experiment tool, separate from the real system. It takes Photo Batc
   - **Draft ground truth**: runs Read Photo Batch with Opus 5.5 at full size and high effort, writes a draft next to the photos
   - **Eval runner**: loops matrix × Photo Batch × repeats, estimates cost first, logs, tracks cumulative budget, writes reports
 - Raw per-Item schema (concept; field names may change during implementation):
-  - `name`, `images` (image ids within the batch), `barcode` (chosen from hints, or null), `mfg`, `exp`, `bbf` (ISO `YYYY-MM-DD`, or `YYYY-MM` when the label has only month and year, or null), `shelf_life` (amount + unit, or null), `unlabeled_dates` (dates with no type marker), `raw_text` (the date text as printed on the label), `confidence` (level)
-- Reminder Date = EXP if present, else BBF, else MFG + Shelf Life, else null; `YYYY-MM` becomes the last day of that month
+  - `name`, `images` (image ids within the batch), `barcode` (chosen from hints, or null), `mfg`, `exp`, `bbf`, `bbe` (ISO `YYYY-MM-DD`, or `YYYY-MM` when the label has only month and year, or null), `shelf_life` (amount + unit, or null), `unlabeled_dates` (dates with no type marker), `raw_text` (the date text as printed on the label), `confidence` (level)
+- Reminder Date = EXP if present, else BBF, else BBE, else MFG + Shelf Life, else null; `YYYY-MM` becomes the last day of that month
 - Flag rules per the PRD: Reminder Date more than one year before today, more than three years after today, low confidence, or null Reminder Date
 - Images are sent with an image id (their order) so the model can refer to them; real file names are not sent
 - System prompt + schema are fixed and placed first for prompt caching; per-request parts (images, hints) go last
@@ -102,5 +102,5 @@ A standalone experiment tool, separate from the real system. It takes Photo Batc
 
 - Prices and limits as of 2026-10: Sonnet 5.5 $2 / $10, Haiku 5.5 $0.10 / $0.50, Opus 5.5 $4 / $20 per 1M tokens (input / output); max image 2576 px long edge ≈ 4,784 tokens per image, tokens ≈ width × height ÷ 750 — re-check current pricing before computing the budget
 - 5.5 models cannot disable thinking; effort is the control. Haiku 5.5 and Opus 5.5 default to `medium` effort — always set it explicitly
-- All terms follow CONTEXT.md: Photo Batch, Item, Grouping, MFG, EXP, BBF, Shelf Life, Reminder Date, Flag, Silent Error
+- All terms follow CONTEXT.md: Photo Batch, Item, Grouping, MFG, EXP, BBF, BBE, Shelf Life, Reminder Date, Flag, Silent Error
 - Risk of Opus-drafted ground truth: if not reviewed carefully, Opus's mistakes become ground truth. Check dates carefully (Buddhist Era years, day/month swaps, MFG vs EXP)

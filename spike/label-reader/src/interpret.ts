@@ -3,7 +3,7 @@ import type { RawItem, RawOutput, ShelfLife } from "./read";
 export type Flag = "no_reminder_date" | "unreadable_date" | "too_old" | "too_far" | "low_confidence";
 export type Item = RawItem & {
   reminder_date: string | null;
-  reminder_source: "exp" | "bbf" | "mfg+shelf_life" | null;
+  reminder_source: "exp" | "bbf" | "bbe" | "mfg+shelf_life" | null;
   flags: Flag[];
 };
 
@@ -40,6 +40,8 @@ function reminder(it: RawItem): [Date | null, Item["reminder_source"]] {
   if (exp) return [exp, "exp"];
   const bbf = parse(it.bbf, "last");
   if (bbf) return [bbf, "bbf"];
+  const bbe = parse(it.bbe, "last");
+  if (bbe) return [bbe, "bbe"];
   // ponytail: month-only MFG counts from day 1 so the Reminder Date is never later than reality.
   const mfg = parse(it.mfg, "first");
   if (mfg && it.shelf_life) return [add(mfg, it.shelf_life), "mfg+shelf_life"];
@@ -57,8 +59,8 @@ export function interpret(raw: RawOutput, today: string, barcodes: string[] = []
     else if (date < oldest) flags.push("too_old");
     else if (date > latest) flags.push("too_far");
     // A date that is present but unparseable could have outranked the one used, so never trust it silently.
-    const monthOnly = { exp: "last", bbf: "last", mfg: "first" } as const;
-    if ((["exp", "bbf", "mfg"] as const).some((k) => it[k] !== null && !parse(it[k], monthOnly[k]))) flags.push("unreadable_date");
+    const monthOnly = { exp: "last", bbf: "last", bbe: "last", mfg: "first" } as const;
+    if ((["exp", "bbf", "bbe", "mfg"] as const).some((k) => it[k] !== null && !parse(it[k], monthOnly[k]))) flags.push("unreadable_date");
     if (it.confidence === "low") flags.push("low_confidence");
     return {
       ...it,

@@ -15,9 +15,9 @@ test("split is deterministic, roughly 70/30, and independent of other batches", 
 });
 
 const gt = (name: string, images: number[], reminder_date: string): GroundTruth["items"][number] =>
-  ({ name, images, mfg: null, exp: reminder_date, bbf: null, shelf_life: null, reminder_date });
+  ({ name, images, mfg: null, exp: reminder_date, bbf: null, bbe: null, shelf_life: null, reminder_date });
 const got = (name: string, images: number[], date: string | null, flags: Item["flags"] = []): Item => ({
-  name, images, barcode: null, mfg: null, exp: date, bbf: null, shelf_life: null, unlabeled_dates: [],
+  name, images, barcode: null, mfg: null, exp: date, bbf: null, bbe: null, shelf_life: null, unlabeled_dates: [],
   raw_text: `RAW ${name}`, confidence: "high", reminder_date: date, reminder_source: date ? "exp" : null, flags,
 });
 const truth: GroundTruth = { items: [gt("Milk", [1, 2], "2026-11-10"), gt("Jam", [3], "2027-01-01")] };

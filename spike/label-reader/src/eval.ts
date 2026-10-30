@@ -1,6 +1,6 @@
 import { PROMPT_VERSION } from "./read";
 import type { Config } from "./read";
-import type { Field, Score } from "./score";
+import { FIELDS, type Field, type Score } from "./score";
 
 export type Split = "tuning" | "test";
 export const SEED = "pukpui-split-v1";
@@ -58,7 +58,7 @@ export function aggregate(runs: Run[]): ConfigRow[] {
     const total = (f: (s: Score) => number) => sum(rs.map((r) => f(r.score)));
     const perRepeat = [...Map.groupBy(rs, (r) => r.repeat).values()].map((g) => rate(sum(g.map((r) => r.score.correct)), sum(g.map((r) => r.score.total))));
     const ok = rs.filter((r) => r.ok);
-    const fields = Object.fromEntries((["mfg", "exp", "bbf", "shelf_life"] as const).map((f) => [f, rate(sum(ok.map((r) => r.score.fields[f])), ok.length)])) as Record<Field, number>;
+    const fields = Object.fromEntries(FIELDS.map((f) => [f, rate(sum(ok.map((r) => r.score.fields[f])), ok.length)])) as Record<Field, number>;
     const cost = sum(rs.map((r) => r.costUsd));
     return {
       key, runs: rs.length, failed: rs.length - ok.length, items,
@@ -78,10 +78,10 @@ export function aggregate(runs: Run[]): ConfigRow[] {
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
 function table(rows: ConfigRow[]): string {
-  const head = "| config | Reminder Date | min–max | Silent Errors | flagged | missing | extra | grouping | mfg | exp | bbf | shelf | tokens/Item | $/Item | $/batch | failed |";
+  const head = "| config | Reminder Date | min–max | Silent Errors | flagged | missing | extra | grouping | mfg | exp | bbf | bbe | shelf | tokens/Item | $/Item | $/batch | failed |";
   const lines = rows.map((r) =>
-    `| ${r.key} | ${pct(r.accuracy)} (${r.correct}/${r.items}) | ${pct(r.min_accuracy)}–${pct(r.max_accuracy)} | ${r.silent_errors} | ${r.flagged_errors} | ${r.missing} | ${r.extra} | ${pct(r.grouping)} | ${pct(r.fields.mfg)} | ${pct(r.fields.exp)} | ${pct(r.fields.bbf)} | ${pct(r.fields.shelf_life)} | ${Math.round(r.tokens_per_item)} | ${r.cost_per_item.toFixed(4)} | ${r.cost_per_batch.toFixed(4)} | ${r.failed}/${r.runs} |`);
-  return [head, `|${"---|".repeat(16)}`, ...lines].join("\n");
+    `| ${r.key} | ${pct(r.accuracy)} (${r.correct}/${r.items}) | ${pct(r.min_accuracy)}–${pct(r.max_accuracy)} | ${r.silent_errors} | ${r.flagged_errors} | ${r.missing} | ${r.extra} | ${pct(r.grouping)} | ${pct(r.fields.mfg)} | ${pct(r.fields.exp)} | ${pct(r.fields.bbf)} | ${pct(r.fields.bbe)} | ${pct(r.fields.shelf_life)} | ${Math.round(r.tokens_per_item)} | ${r.cost_per_item.toFixed(4)} | ${r.cost_per_batch.toFixed(4)} | ${r.failed}/${r.runs} |`);
+  return [head, `|${"---|".repeat(17)}`, ...lines].join("\n");
 }
 
 const cell = (s: unknown) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");

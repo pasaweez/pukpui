@@ -9,6 +9,7 @@
       "mfg": "2025-11-08",
       "exp": "2026-11-08",
       "bbf": null,
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2026-11-08"
     },
@@ -21,6 +22,7 @@
       "mfg": "2026-03-14",
       "exp": "2027-04-10",
       "bbf": null,
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-04-10"
     },
@@ -33,6 +35,7 @@
       "mfg": "2026-09-21",
       "exp": "2027-09-21",
       "bbf": null,
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-09-21"
     },
@@ -44,7 +47,8 @@
       ],
       "mfg": "2026-08-18",
       "exp": null,
-      "bbf": "2029-08-18",
+      "bbf": null,
+      "bbe": "2029-08-18",
       "shelf_life": null,
       "reminder_date": "2029-08-18"
     },
@@ -57,11 +61,12 @@
       "mfg": "2026-10-14",
       "exp": null,
       "bbf": "2027-10-13",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-10-13"
     },
     {
-      "name": "mMILK Lactose Free Plain Flavour",
+      "name": "mMILK Lactose Free Milk Product",
       "images": [
         11,
         12
@@ -69,11 +74,12 @@
       "mfg": null,
       "exp": null,
       "bbf": "2026-11-10",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2026-11-10"
     },
     {
-      "name": "오뚜기 토마토 케찹",
+      "name": "오뚜기 토마토 케챂",
       "images": [
         13,
         14
@@ -81,6 +87,7 @@
       "mfg": null,
       "exp": null,
       "bbf": null,
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": null
     },
@@ -92,9 +99,10 @@
       ],
       "mfg": null,
       "exp": null,
-      "bbf": "2026-12-08",
+      "bbf": "2026-10-08",
+      "bbe": null,
       "shelf_life": null,
-      "reminder_date": "2026-12-08"
+      "reminder_date": "2026-10-08"
     },
     {
       "name": "French's Classic Yellow Mustard",
@@ -105,6 +113,7 @@
       "mfg": null,
       "exp": null,
       "bbf": "2027-07-07",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-07-07"
     },
@@ -117,11 +126,12 @@
       "mfg": "2026-10-15",
       "exp": "2026-11-13",
       "bbf": null,
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2026-11-13"
     },
     {
-      "name": "Lemon Me Farm 100% Pure Lime มะนาวแป้นคั้นสด",
+      "name": "Lemon Me Farm มะนาวแป้นคั้นสด 100%",
       "images": [
         21,
         22
@@ -129,6 +139,7 @@
       "mfg": "2026-07-07",
       "exp": "2027-01-07",
       "bbf": null,
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-01-07"
     },
@@ -141,6 +152,7 @@
       "mfg": "2026-04-16",
       "exp": "2027-10-15",
       "bbf": null,
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-10-15"
     },
@@ -153,6 +165,7 @@
       "mfg": "2025-12-04",
       "exp": "2026-12-03",
       "bbf": null,
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2026-12-03"
     },
@@ -165,6 +178,7 @@
       "mfg": "2026-08-11",
       "exp": null,
       "bbf": "2027-08-11",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-08-11"
     },
@@ -177,6 +191,7 @@
       "mfg": "2026-04-08",
       "exp": null,
       "bbf": "2027-02-17",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-02-17"
     },
@@ -189,6 +204,7 @@
       "mfg": null,
       "exp": null,
       "bbf": "2027-03-07",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-03-07"
     },
@@ -201,6 +217,7 @@
       "mfg": "2026-10-12",
       "exp": null,
       "bbf": "2027-10-12",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-10-12"
     },
@@ -213,6 +230,7 @@
       "mfg": "2026-09-03",
       "exp": null,
       "bbf": "2027-09-03",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-09-03"
     },
@@ -226,6 +244,7 @@
       "mfg": null,
       "exp": null,
       "bbf": "2026-11-05",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2026-11-05"
     },
@@ -238,6 +257,7 @@
       "mfg": "2025-10-28",
       "exp": null,
       "bbf": "2027-10-28",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-10-28"
     },
@@ -250,11 +270,12 @@
       "mfg": null,
       "exp": null,
       "bbf": null,
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": null
     },
     {
-      "name": "Haribo Happy-Cola",
+      "name": "HARIBO Happy-Cola",
       "images": [
         44,
         45
@@ -262,11 +283,12 @@
       "mfg": "2026-03-26",
       "exp": "2027-09-26",
       "bbf": null,
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-09-26"
     },
     {
-      "name": "Cha Jing ชาจีนคามิเลียมะลิ",
+      "name": "ชาจีน คามิเลียมะลิ CHA JING",
       "images": [
         46,
         47
@@ -274,11 +296,12 @@
       "mfg": null,
       "exp": null,
       "bbf": "2027-08-22",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2027-08-22"
     },
     {
-      "name": "Marukome Quick Serve Instant Miso Soup Wakame",
+      "name": "marukome Quick Serve Instant Miso Soup Wakame",
       "images": [
         48,
         49
@@ -286,6 +309,7 @@
       "mfg": null,
       "exp": null,
       "bbf": "2026-10-30",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2026-10-30"
     },
@@ -298,6 +322,7 @@
       "mfg": "2026-10-02",
       "exp": null,
       "bbf": "2026-11-16",
+      "bbe": null,
       "shelf_life": null,
       "reminder_date": "2026-11-16"
     },
@@ -309,7 +334,8 @@
       ],
       "mfg": "2026-10-12",
       "exp": null,
-      "bbf": "2026-10-25",
+      "bbf": null,
+      "bbe": "2026-10-25",
       "shelf_life": null,
       "reminder_date": "2026-10-25"
     }

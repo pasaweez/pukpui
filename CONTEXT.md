@@ -34,11 +34,14 @@ The date the label says the product expires; it should not be consumed after thi
 
 **BBF (ควรบริโภคก่อน)**:
 The date the label says quality is best before. Past it the product may still be fine, but Pukpui never makes that call for the user.
-_Avoid_: Best before, BBE
+_Avoid_: Best before
+
+**BBE (ควรบริโภคก่อนสิ้น)**:
+"Best before end": a best-before date the label marks with "BBE". Recorded separately from BBF and ranked after it.
 
 **Shelf Life (อายุสินค้า)**:
 The keeping period the label states, counted from MFG, e.g. "consume within 6 months".
 
 **Reminder Date (วันที่ใช้เตือน)**:
-The single date per Item that Pukpui counts down to for reminders. Chosen from EXP first, then BBF, then MFG + Shelf Life.
+The single date per Item that Pukpui counts down to for reminders. Chosen from EXP first, then BBF, then BBE, then MFG + Shelf Life.
 _Avoid_: expiry date (when meaning the system-computed value)

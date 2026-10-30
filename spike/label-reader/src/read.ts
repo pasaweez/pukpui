@@ -9,7 +9,7 @@ import { listPhotos, prepareImage, type PreparedImage } from "./prepare";
 // Pinned so a shell-level ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN (e.g. from an agent harness) can't hijack the spike.
 export const client = () => new Anthropic({ baseURL: "https://api.anthropic.com", authToken: null });
 
-export const PROMPT_VERSION = "v1";
+export const PROMPT_VERSION = "v2";
 
 export const SYSTEM = `You read product labels on kitchen items (inside and outside the fridge) from a Photo Batch: photos a Thai user sent at once. Photos are numbered by the "[image N]" marker before each one. Several photos may show the same product (front, back, lid, bottom), in any order.
 
@@ -17,10 +17,11 @@ Return one item per physical product. "images" lists every image id showing that
 
 For each item:
 - name: short product name as printed (Thai or English), e.g. "มะนาวดอง ตราเซพแพ็ค".
-- mfg / exp / bbf: dates by the marker printed next to them.
+- mfg / exp / bbf / bbe: dates by the marker printed next to them.
   - MFG: "MFG", "MFD", "ผลิต", "วันผลิต", "P".
   - EXP: "EXP", "หมดอายุ", "วันหมดอายุ", "E".
-  - BBF: "BBF", "BB", "BBE", "Best before", "ควรบริโภคก่อน".
+  - BBF: "BBF", "BB", "BBD", "Best before", "Best by", "Best if used by", "ควรบริโภคก่อน", "賞味期限".
+  - BBE: "BBE", "Best before end". Kept separate from BBF — never merge the two.
   - Write as YYYY-MM-DD. If the label has only month and year, write YYYY-MM. Do not invent a day.
   - Thai labels usually print day first (DD/MM/YY). Use month names or impossible values (>12) to resolve order when present.
   - Buddhist Era years: 4-digit years above 2400 are BE; subtract 543. Two-digit years 50-99 are BE (25YY); 00-49 are CE (20YY).
@@ -45,7 +46,7 @@ export const SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["name", "images", "barcode", "mfg", "exp", "bbf", "shelf_life", "unlabeled_dates", "raw_text", "confidence"],
+        required: ["name", "images", "barcode", "mfg", "exp", "bbf", "bbe", "shelf_life", "unlabeled_dates", "raw_text", "confidence"],
         properties: {
           name: { type: "string" },
           images: { type: "array", items: { type: "integer" } },
@@ -53,6 +54,7 @@ export const SCHEMA = {
           mfg: DATE,
           exp: DATE,
           bbf: DATE,
+          bbe: DATE,
           shelf_life: {
             anyOf: [
               {
@@ -81,6 +83,7 @@ export type RawItem = {
   mfg: string | null;
   exp: string | null;
   bbf: string | null;
+  bbe: string | null;
   shelf_life: ShelfLife | null;
   unlabeled_dates: string[];
   raw_text: string;
