@@ -5,6 +5,7 @@ import { byLineUser } from "../auth";
 import { and, copy } from "../copy";
 import { addDays, bangkok, isoDay, thaiDate } from "../dates";
 import { deletePrefix } from "../storage";
+import { addCorrections } from "./review";
 
 type Action = "delete_all" | "used" | "undo" | "snooze" | "expiry" | "settings" | "remove" | "date";
 
@@ -66,6 +67,7 @@ export async function cardAction(
     // ponytail: a Photo Batch mid-read when this lands fails its insert (FK); originals it already wrote wait for the 30-day rule.
     await deletePrefix(deps.storage, `originals/${user.id}/`);
     await deletePrefix(deps.storage, `thumbs/${user.id}/`);
+    await deletePrefix(deps.storage, `review/${user.id}/`);
     await deps.db.user.delete({ where: { id: user.id } });
     return copy.deletedAll;
   }
@@ -124,16 +126,23 @@ export async function cardAction(
       ...mine,
       OR: [{ [field]: null }, { [field]: { not: date } }],
     };
-    const changed = (
-      await deps.db.item.findMany({ where, orderBy: { reminderDate: "asc" }, select: { name: true } })
-    ).map((it) => it.name);
+    const rows = await deps.db.item.findMany({
+      where,
+      orderBy: { reminderDate: "asc" },
+      select: { id: true, name: true, userId: true, batchId: true },
+    });
+    const changed = rows.map((it) => it.name);
     const { count } = await deps.db.item.updateMany({
       where,
       data: field === "snoozeUntil" ? { snoozeUntil: date } : { reminderDate: date, snoozeUntil: null, ...userDate },
     });
     if (!count || !changed.length) return copy.noop;
     const day = thaiDate(isoDay(date));
-    if (field === "reminderDate") return copy.expirySet(and(changed), day);
+    if (field === "reminderDate") {
+      // A fixed date on a review case is its ground truth.
+      await addCorrections(deps.storage, rows, isoDay(date));
+      return copy.expirySet(and(changed), day);
+    }
     return params.has("d") ? copy.snoozedUntil(and(changed), day) : copy.snoozed(and(changed));
   }
   if (params.get("a") === "settings") {

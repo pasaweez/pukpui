@@ -35,6 +35,9 @@ A marker on the saved card (การ์ดที่จำไว้แล้ว)
 An Item whose Reminder Date is wrong but carries no Flag, so the user is likely to trust it — the most dangerous kind of error. Items are remembered as soon as they are read (ticket 17), so a Silent Error is caught only if the user reads the saved card.
 _Avoid_: false negative
 
+**Review Case (เคสให้ทบทวน)**:
+The photos and raw reading of the Items in a Photo Batch whose date was missed (Flag `no_reminder_date` or `unlabeled_date`), kept for the Operator to turn into spike fixtures for tuning the label-reader prompt. A date the user later sets on such an Item is its expected Reminder Date.
+
 ### Label dates
 
 **MFG (วันผลิต)**:

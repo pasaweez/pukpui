@@ -7,7 +7,9 @@ import { readBarcodes } from "../label-reader/barcode";
 import { interpret } from "../label-reader/interpret";
 import { fridgeDays } from "../label-reader/shelf-life";
 import { photoUrl } from "../photos";
+import { deletePrefix } from "../storage";
 import { savedCard } from "./card";
+import { writeCase } from "./review";
 import { lineUser } from "./users";
 
 // The batch closes 3 s after the last photo, or after the last image set completes: the LINE extension
@@ -92,10 +94,13 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         ? latest
         : null;
     // The replaced Items' barcode memory goes with them, or the merged Item would come back "remembered" from itself.
-    if (merged)
+    // Its review case goes too: the new batch reads every photo again and writes its own.
+    if (merged) {
       await deps.db.barcode.deleteMany({
         where: { userId, thumbKey: { in: merged.items.map((it) => `thumbs/${userId}/${it.id}.jpg`) } },
       });
+      await deletePrefix(deps.storage, `review/${userId}/${merged.id}/`);
+    }
     const old = merged
       ? await Promise.all(merged.photoKeys.map(async (k) => new Uint8Array(await deps.storage.file(k).arrayBuffer())))
       : [];
@@ -131,12 +136,13 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
     );
     await Promise.all(newKeys.map((key, i) => deps.storage.write(key, bytes[i]!, { type: `image/${formats[i]}` })));
     // Merged: the old photos first (image ids 1…n keep pointing at them), stored once under the old batch's keys.
+    const photoKeys = [...(merged?.photoKeys ?? []), ...newKeys];
     await deps.db.photoBatch.create({
       data: {
         id: batchId,
         userId,
         status: "saved",
-        photoKeys: [...(merged?.photoKeys ?? []), ...newKeys],
+        photoKeys,
         photoHashes: [...(merged?.photoHashes ?? []), ...hashes],
         createdAt: deps.now(),
       },
@@ -145,9 +151,10 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
 
     const hints = (await Promise.all(bytes.map((b, i) => readBarcodes(i + 1, b)))).flat();
     const { today } = bangkok(deps.now());
+    const raw = await deps.labelReader(bytes, hints);
     const read = await Promise.all(
       interpret(
-        await deps.labelReader(bytes, hints),
+        raw,
         isoDay(today),
         hints.map((h) => h.value),
       ).map(async (it) => {
@@ -223,6 +230,16 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         flags: it.flags,
         notes: it.notes,
       })),
+    });
+    await writeCase(deps.storage, {
+      userId,
+      batchId,
+      readAt: deps.now(),
+      items,
+      raw: raw.items,
+      hints,
+      photoKeys,
+      bytes,
     });
     // Barcode memory: the first saved name and front thumbnail win; a repeat purchase already used them.
     await deps.db.barcode.createMany({

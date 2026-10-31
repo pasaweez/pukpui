@@ -148,6 +148,11 @@ Every reply uses a reply token; push is used only for the one daily reminder per
   - Deleting the User cascades all rows.
   - MinIO objects under the User's prefix are deleted explicitly.
   - Originals also expire through a 30-day bucket lifecycle rule.
+- **Review log (ticket 18).**
+  - Privacy: photos of Items whose date Pukpui could not find or label (Flag `no_reminder_date` or `unlabeled_date`) are kept for tuning the label-reader prompt until the User deletes their data. Only the Operator can reach them (MinIO credentials); nothing is public.
+  - MinIO `review/<userId>/<batchId>/`: those Items' original photos and one `case.json` keyed by Item id (prompt version, raw reader output, barcode hints, Flags, read time; no LINE user id or name). Not under the 30-day rule. A date the User sets later (picker or typed) is added as `expected_reminder_date`. A merged batch replaces the old batch's case. Delete-all removes `review/<userId>/`.
+  - One `review_case` log line per Item (Flags, prompt version).
+  - Estimated Items (fresh food, no printed date) lose `no_reminder_date`, so they are not logged.
 
 **Schema** (Prisma; Better Auth tables untouched):
 
