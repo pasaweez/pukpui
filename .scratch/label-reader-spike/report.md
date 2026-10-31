@@ -65,6 +65,12 @@ Test-split detail was not opened. From the ground-truth review (where Opus at 25
 - Small or low-contrast dot-matrix print (Maggi, tofu, Avo Fresh).
 - Ambiguous `DD.MM.YYYY` vs `MM.DD.YYYY` on imported goods (Pop Secret).
 
+### Test-split errors (opened after tuning ended, at the developer's request)
+
+The same 5 Items fail across all v4 configs, every one Flagged: Avo Fresh ×2 (sideways dot-matrix), Lemon Me Farm (year 28 read as 26), Sepphaek lime pickle (faded year digit), Pantai suki sauce (year digit unclear, effort medium only). All are print-quality problems; the developer accepted them as reasonable. Because the test split has now been inspected, any future tuning needs a fresh test batch.
+
+Production suggestion: when an Item has `low_confidence` or `no_reminder_date`, ask the user for a close-up photo of the date.
+
 ## Not covered
 
 - No labels with Thai Buddhist Era years, two-digit BE years, or MFG + Shelf Life appeared in the data (checked `raw_text` in the draft logs), so those paths are tested only by unit tests.
