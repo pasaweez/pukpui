@@ -37,7 +37,10 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
   const photos = arrived.toSorted((a, b) => (a.index ?? 0) - (b.index ?? 0));
   const replyToken = arrived.at(-1)!.replyToken;
   try {
-    await deps.line.showLoadingAnimation({ chatId: lineUserId, loadingSeconds: 60 });
+    // Cosmetic: a failed loading animation must not cost the card.
+    await deps.line
+      .showLoadingAnimation({ chatId: lineUserId, loadingSeconds: 60 })
+      .catch((e) => console.warn("loading animation failed", e));
     const userId = await lineUser(deps, lineUserId);
     const bytes = await Promise.all(
       photos.map(
