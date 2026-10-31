@@ -218,10 +218,17 @@ Every reply uses a reply token; push is used only for the one daily reminder per
 
 **Label-reader accuracy.** The label reader measured 90.7% on the test split, with zero Silent Errors, which is below the PRD's 95% target; the developer accepted this. The production check of that 95% target is "Items confirmed without editing the date", so the server should record whether each Item's date was edited before saving.
 
-**Facts to verify during the build:**
+**Facts to verify during the build** (results from ticket 03, 2026-10-31):
 
 - LINE delivers images as JPEG.
+  - Result: 35 of 35 photos sent through the LINE Chrome extension arrived as JPEG (sharp sniffs and logs `photo_batch.formats`). LINE re-encodes them: a 1600 px upload of about 280 KB was stored as about 293 KB.
+  - Only JPEG went in, so this does not prove that LINE converts iPhone HEIC. The developer's phone sign-off is the real test.
+  - If a non-JPEG ever arrives, the log shows `formats: ["unknown"]`, sharp fails, and the User gets the "read failed" reply. It is never read silently wrong.
 - How the image set behaves for large batches.
+  - Result: the extension splits a 25-photo send into image sets of 10, 10 and 5, each with its own id and `total`. Under the "close when the set total arrives" rule, that send became 3 Photo Batches and 3 cards.
+  - Two Items whose photos straddled a set boundary were read twice, once in each batch: one as a correct duplicate, the other with both halves Flagged.
+  - Open: whether the phone app splits large sends the same way. If it does, wait about 3 s after a set completes for a following set before closing.
 - The maximum number of bubbles in a Flex carousel. Split the card into several carousels if a batch exceeds it.
+  - Result: per the Messaging API reference, a carousel holds at most 12 bubbles (50 KB of JSON), and a reply or push holds at most 5 messages. A reply token must be used within about 1 minute. `loadingSeconds` is 5 to 60 in steps of 5.
 
 **Development OA.** The LINE Login channel used later by LIFF must be created under the same LINE provider as the Pukpui [dev] Messaging API channel.
