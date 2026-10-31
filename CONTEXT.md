@@ -4,6 +4,18 @@ A LINE OA assistant that remembers expiry dates for kitchen ingredients, both in
 
 ## Language
 
+### People
+
+**User (ผู้ใช้)**:
+A person who uses Pukpui through the LINE chat and LIFF to track their own Items.
+_Avoid_: customer, member
+
+**Operator (ผู้ดูแลระบบ)**:
+The person who runs Pukpui: monitors usage and changes system settings. Not a User role; an Operator does not track Items through this role.
+_Avoid_: admin (as a domain term), owner
+
+### Photos and reading
+
 **Photo Batch (ชุดรูป)**:
 All photos the user sends into the chat at once. May contain several Items mixed together, in no particular order.
 _Avoid_: album, upload

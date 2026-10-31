@@ -1,0 +1,92 @@
+# Monorepo and server conventions
+
+Status: accepted (grilling 2026-10-31). The build spec is `spec.md`.
+
+Decisions from the design session. The LINE bot server is built first. See `docs/adr/0001` and `docs/adr/0002`.
+
+## Repo layout
+
+- **Bun workspaces**, with **Vite+** (`vp`) as the toolchain:
+  - lint, format and typecheck: `vp check` (Oxlint, Oxfmt, tsgo)
+  - task runner and cache: Vite Task
+  - Turborepo is the fallback if `vp` does not work with Bun workspaces. Try an empty workspace first.
+- Apps:
+  - `apps/server` (`@pukpui/server`): the single backend process.
+  - `apps/liff` (`@pukpui/liff`): Vite + React.
+  - `apps/admin`: later, not built now.
+- Packages: `packages/tsconfig` only. No shared packages until a second consumer exists.
+- `spike/` stays outside the workspaces as frozen reference.
+
+## apps/server
+
+- **Framework: Hono.**
+  - Routes are chained so `export type AppType` works with `hc<AppType>()`.
+  - `apps/liff` imports the type as a type-only devDependency.
+  - Inputs are validated with `@hono/zod-validator`.
+- **Routes:**
+  - `/webhook/line`
+  - `/api/auth/*` (Better Auth)
+  - `/api/liff/*`
+  - `/api/admin/*` comes later.
+- **Folders by feature, not by layer.** Start with one file per concern and split when it grows. Tests sit next to the code (`*.test.ts`, run with `bun test`).
+  ```
+  prisma/schema.prisma
+  src/index.ts  env.ts  auth.ts  db.ts  storage.ts
+  src/line/  src/liff/  src/label-reader/  src/reminders/
+  ```
+- **Config:** `src/env.ts` validates every variable with zod at startup and fails fast, naming the variable that is missing.
+
+## Data
+
+- **Postgres** container on a named volume.
+- **Prisma 7** with `@prisma/adapter-pg`. Schema and client live in `apps/server/prisma/`. Move them to `packages/db` only when a second app needs the DB.
+- **Tables:**
+  - Better Auth's own: `user`, `session`, `account`, `verification`.
+  - `profiles`: `user_id` is both primary key and foreign key to `user.id`, on delete cascade. Holds `role` (`user` or `operator`) and `remind_at`. Created in Better Auth's `user.create.after` hook.
+  - Domain tables point `user_id` at `user.id`: items, barcodes, photo_batches, reminders (from the PRD).
+- **Photos:** MinIO through `Bun.S3Client`.
+  - Bucket `photos`, with prefixes `originals/` and `thumbs/`.
+  - A lifecycle rule deletes `originals/` 30 days after upload. The PRD says 30 days after confirmation; the developer accepted this simplification.
+  - Deleting a User must also delete their objects, because a DB cascade does not reach MinIO.
+
+## Auth
+
+See ADR 0002.
+
+- LIFF calls `authClient.signIn.social({ provider: "line", idToken: { token } })`, then uses the session cookie.
+- Scopes: `openid profile` only, no email.
+- The LINE Login channel and the Messaging API channel must be under the same LINE provider.
+
+## Label reader
+
+- Copy `read.ts`, `interpret.ts` and `interpret.test.ts` from `spike/label-reader` into `src/label-reader/`.
+- Replace `sips` with `sharp` (1024 px long edge, JPEG q85).
+- Drop the spike-only parts: image cache, budget ledger, batch runner.
+- Fixed settings: Sonnet 5.5, effort low, `PROMPT_VERSION` v4.
+- To check: does LINE always deliver JPEG? If not, HEIC needs handling.
+
+## Reminders
+
+- An in-process `setInterval` tick runs every minute.
+- Each tick finds Users whose `remind_at` (Asia/Bangkok) has passed and who have not been pushed today, then sends one push per User.
+- A unique constraint on `(user_id, date)` makes a double push impossible across restarts.
+- This assumes a single instance. Add `pg_advisory_lock` if that ever changes.
+
+## Environments
+
+- **dev:**
+  - Root `.env`, which Bun loads automatically.
+  - Pukpui Dev OA.
+  - Tailscale Funnel public URL for the webhook (developer's choice).
+  - Run `docker compose up postgres minio`, then start the server with `bun --watch`.
+- **prod:** `.env.production` on the home machine, passed in through Compose `env_file`. Pukpui OA.
+- **In git:** only `.env.example`.
+- **LIFF:** `VITE_LIFF_ID` is set at build time; it is not a secret.
+
+## Deployment
+
+See ADR 0001.
+
+- One Dockerfile per app.
+- Compose runs server, liff, postgres, minio and cloudflared.
+- `prisma generate` runs at image build time; `prisma migrate deploy` runs before the server starts.
