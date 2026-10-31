@@ -12,7 +12,7 @@ services:
     env_file: ${ENV_FILE:-.env.production}
     environment:
       # In-network hosts win over whatever the env file says.
-      DATABASE_URL: postgres://pukpui:${POSTGRES_PASSWORD:-pukpui}@postgres:5432/pukpui
+      DATABASE_URL: postgres://pukpui:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@postgres:5432/pukpui
       S3_ENDPOINT: http://minio:9000
     depends_on:
       postgres: { condition: service_healthy }
@@ -28,7 +28,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: pukpui
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pukpui}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
       POSTGRES_DB: pukpui
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:

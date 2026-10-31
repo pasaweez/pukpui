@@ -38,6 +38,9 @@ const dateParam = (d: string | null) => {
  * this LINE user, so a repeated or stale tap matches nothing and gets the no-op reply. Reminder card actions (used,
  * undo, snooze) and typed-command picks (snooze or set a date with `d`, settings confirm) work the same way.
  */
+// A date the User set replaces the read one: no source label (not "printed" or "estimated") and no reading Flags.
+const userDate = { reminderSource: "user", flags: [], dateEdited: true };
+
 export async function cardAction(
   deps: Deps,
   lineUserId: string,
@@ -140,7 +143,7 @@ export async function cardAction(
     ).map((it) => it.name);
     const { count } = await deps.db.item.updateMany({
       where,
-      data: field === "snoozeUntil" ? { snoozeUntil: date } : { reminderDate: date, snoozeUntil: null },
+      data: field === "snoozeUntil" ? { snoozeUntil: date } : { reminderDate: date, snoozeUntil: null, ...userDate },
     });
     if (!count || !changed.length) return copy.noop;
     const day = thaiDate(date.toISOString().slice(0, 10));
@@ -166,7 +169,7 @@ export async function cardAction(
   if (p.get("a") === "date" && date) {
     const { count } = await deps.db.item.updateMany({
       where: draft,
-      data: { reminderDate: new Date(`${date}T00:00:00Z`), dateEdited: true },
+      data: { reminderDate: new Date(`${date}T00:00:00Z`), ...userDate },
     });
     return count && item ? copy.dateChanged(item.name, thaiDate(date)) : copy.noop;
   }

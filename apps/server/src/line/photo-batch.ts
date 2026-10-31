@@ -22,7 +22,10 @@ export function photoIntake(deps: Deps) {
   const pending = new Map<string, { photos: Photo[]; cancel: () => void }>();
 
   return (lineUserId: string, replyToken: string, message: webhook.ImageMessageContent) => {
-    const batch = pending.get(lineUserId) ?? { photos: [], cancel: () => {} };
+    const open = pending.get(lineUserId);
+    // Show the loading animation on the first photo, not only once the batch closes 3–30 s later.
+    if (!open) deps.line.showLoadingAnimation({ chatId: lineUserId, loadingSeconds: 60 }).catch(() => {});
+    const batch = open ?? { photos: [], cancel: () => {} };
     batch.cancel();
     const set = message.imageSet;
     batch.photos.push({ messageId: message.id, replyToken, setId: set?.id, index: set?.index });

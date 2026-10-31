@@ -296,7 +296,7 @@ describe("Photo Batch", () => {
     ]);
 
     await t.elapse();
-    expect(t.loading).toEqual(["U1234abcd"]);
+    expect(t.loading).toContain("U1234abcd"); // first photo, then again when the batch closes
     expect(t.read).toEqual([[jpegs[0], jpegs[1], jpegs[2]]]);
     expect(t.replies).toHaveLength(1);
     const [reply] = t.replies;
@@ -521,7 +521,8 @@ describe("Confirmation card actions", () => {
     expect(await item(milk.id)).toMatchObject({
       status: "active",
       reminderDate: new Date("2026-11-20T00:00:00Z"),
-      reminderSource: "exp",
+      reminderSource: "user",
+      flags: [],
       exp: "2026-11-05",
       dateEdited: true,
     });
@@ -941,7 +942,8 @@ describe("Typed commands", () => {
     expect(await db.item.findUniqueOrThrow({ where: { id: cheese.id } })).toMatchObject({
       reminderDate: new Date("2026-11-12T00:00:00Z"),
       snoozeUntil: null,
-      dateEdited: false,
+      reminderSource: "user",
+      dateEdited: true,
     });
     expect((await tap(t, 3, `a=expiry&i=${cheese.id}&d=2026-11-12`)).text).toBe(copy.noop);
     expect((await tap(t, 4, `a=expiry&i=${cheese.id}&d=2026-13-40`)).text).toBe(copy.noop);
