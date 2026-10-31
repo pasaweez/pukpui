@@ -2,7 +2,7 @@ import type { messagingApi, webhook } from "@line/bot-sdk";
 import { z } from "zod";
 import type { Deps } from "../app";
 import { byLineUser } from "../auth";
-import { copy } from "../copy";
+import { and, copy } from "../copy";
 import { addDays, bangkok, isoDay, thaiDate } from "../dates";
 import { deletePrefix } from "../storage";
 
@@ -114,7 +114,7 @@ export async function cardAction(
     if (!count || !used.length) return copy.noop;
     return {
       type: "text",
-      text: copy.consumed(used.join(", ")),
+      text: copy.consumed(and(used)),
       quickReply: {
         items: [
           { type: "action", action: { type: "postback", label: copy.undo, data: postbackData("undo", { i: id }) } },
@@ -128,7 +128,7 @@ export async function cardAction(
       where: { id: ids, status: "consumed", ...mine },
       data: { status: "active" },
     });
-    return count && back.length ? copy.undone(back.join(", ")) : copy.noop;
+    return count && back.length ? copy.undone(and(back)) : copy.noop;
   }
   if (params.get("a") === "snooze" || params.get("a") === "expiry") {
     // Card tap: snooze to tomorrow. Typed command: the given date (snooze, or a new Reminder Date that ends a snooze).
@@ -154,8 +154,8 @@ export async function cardAction(
     });
     if (!count || !changed.length) return copy.noop;
     const day = thaiDate(isoDay(date));
-    if (field === "reminderDate") return copy.expirySet(changed.join(", "), day);
-    return params.has("d") ? copy.snoozedUntil(changed.join(", "), day) : copy.snoozed(changed.join(", "));
+    if (field === "reminderDate") return copy.expirySet(and(changed), day);
+    return params.has("d") ? copy.snoozedUntil(and(changed), day) : copy.snoozed(and(changed));
   }
   if (params.get("a") === "settings") {
     const parsed = settingsSchema.safeParse({

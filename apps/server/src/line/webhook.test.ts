@@ -1074,13 +1074,13 @@ describe("Typed commands", () => {
     expect(sour.status).toBe("active"); // nothing consumed until a choice is tapped
 
     await send(t.app, postbackEvent(2, `a=used&i=${sour.id},${fresh.id}`));
-    expect((t.replies.at(-1)!.messages[0] as { text: string }).text).toBe(copy.consumed("นมเปรี้ยว, นมสด"));
+    expect((t.replies.at(-1)!.messages[0] as { text: string }).text).toBe(copy.consumed("นมเปรี้ยว และ นมสด"));
     expect(await db.item.count({ where: { status: "consumed" } })).toBe(2);
     await send(t.app, postbackEvent(3, `a=used&i=${sour.id}`));
     expect((t.replies.at(-1)!.messages[0] as { text: string }).text).toBe(copy.noop);
 
     await send(t.app, postbackEvent(4, `a=undo&i=${sour.id},${fresh.id}`));
-    expect((t.replies.at(-1)!.messages[0] as { text: string }).text).toBe(copy.undone("นมเปรี้ยว, นมสด"));
+    expect((t.replies.at(-1)!.messages[0] as { text: string }).text).toBe(copy.undone("นมเปรี้ยว และ นมสด"));
     expect(await db.item.count({ where: { status: "consumed" } })).toBe(0);
   });
 
@@ -1158,10 +1158,9 @@ describe("Typed commands", () => {
     });
   });
 
-  test("an unclear message gets the parser's question; a parser failure gets a gentle reply", async () => {
-    expect((await typed(async () => ({ tool: "ask_clarify", question: "หมายถึงอะไรน้า?" }), "อืม")).text).toBe(
-      "หมายถึงอะไรน้า?",
-    );
+  test("an unclear message gets the parser's question (emoji stripped); a parser failure gets a gentle reply", async () => {
+    const question = "หมายถึงอะไรน้า? \u{1F97A}\u{2728}\u{FE0F}";
+    expect((await typed(async () => ({ tool: "ask_clarify", question }), "อืม")).text).toBe("หมายถึงอะไรน้า?");
     await db.$executeRawUnsafe(`TRUNCATE "user", "verification" CASCADE`);
     const failing = await typed(async () => {
       throw new Error("haiku down");
@@ -1215,7 +1214,7 @@ describe("Typed commands", () => {
     ] as never);
     expect(sour.snoozeUntil).toBeNull();
     expect((await tap(t, 2, `a=snooze&i=${sour.id},${fresh.id}&d=2026-11-03`)).text).toBe(
-      copy.snoozedUntil("นมเปรี้ยว, นมสด", "3 พ.ย. 69"),
+      copy.snoozedUntil("นมเปรี้ยว และ นมสด", "3 พ.ย. 69"),
     );
     expect(await db.item.count({ where: { snoozeUntil: new Date("2026-11-03T00:00:00Z") } })).toBe(2);
     expect((await tap(t, 3, `a=snooze&i=${sour.id}&d=2026-11-03`)).text).toBe(copy.noop);
