@@ -5,10 +5,23 @@ export const copy = {
   greeting: "สวัสดีจ้า ปุกปุยเองน้า ⭐\nซื้ออะไรเข้าครัวมา ถ่ายรูปฉลากส่งมาได้เลย ปุกปุยจะจำวันหมดอายุไว้ แล้วมาสะกิดก่อนของเสียน้า",
 
   // Typed commands
-  notUnderstood: 'งือ ปุกปุยยังไม่เข้าใจเลย 🥺 บอกได้นะว่าอะไรหมดแล้ว เช่น "นมหมดแล้ว" หรือถามว่า "มีอะไรใกล้หมดอายุบ้าง" ก็ได้น้า',
+  notUnderstood:
+    'งือ ปุกปุยยังไม่เข้าใจเลย 🥺 บอกได้นะว่าอะไรหมดแล้ว เช่น "นมหมดแล้ว" ถามว่า "มีอะไรใกล้หมดอายุบ้าง" หรือ "เลื่อนเตือนนม 2 วัน" ก็ได้น้า',
   noMatch: (name: string) => `อืม ปุกปุยหา ${name} ในรายการไม่เจอเลยน้า 🤔`,
-  whichOne: (name: string) => `มี ${name} หลายอันเลย อันไหนหมดแล้วน้า? 👇`,
-  allOfThem: "หมดทุกอันเลย",
+  whichOne: {
+    used: (name: string) => `มี ${name} หลายอันเลย อันไหนหมดแล้วน้า? 👇`,
+    snooze: (name: string) => `มี ${name} หลายอันเลย จะให้เลื่อนเตือนอันไหนน้า? 👇`,
+    expiry: (name: string) => `มี ${name} หลายอันเลย จะแก้วันที่อันไหนน้า? 👇`,
+  },
+  allOfThem: { used: "หมดทุกอันเลย", snooze: "เลื่อนทุกอันเลย", expiry: "แก้ทุกอันเลย" },
+  snoozedUntil: (name: string, date: string) => `โอเคจ้า ปุกปุยจะมาสะกิดเรื่อง ${name} อีกทีวันที่ ${date} น้า ⏰`,
+  expirySet: (name: string, date: string) => `แก้วันที่ของ ${name} เป็น ${date} แล้วน้า ✏️`,
+  settingsAsk: "จะเปลี่ยนการตั้งค่าแบบนี้ใช่ไหมน้า? 🛠️",
+  setting: { advanceDays: "เตือนล่วงหน้า", remindAt: "เวลาเตือน" },
+  settingValue: { advanceDays: (n: number) => `${n} วัน`, remindAt: (t: string) => `${t} น.` },
+  confirm: "ใช่เลย เปลี่ยนเลย ✅",
+  settingsSaved: (rows: string[]) => `ตั้งค่าใหม่เรียบร้อยแล้วน้า ✨\n${rows.join("\n")}`,
+  settingsSame: "ตอนนี้ปุกปุยตั้งไว้แบบนี้อยู่แล้วน้า 😊",
   nothingExpiring: "ช่วง 7 วันนี้ยังไม่มีอะไรใกล้ถึงวันเลยน้า สบายใจได้ 😊",
   expiring: (lines: string[]) => `ของที่ใกล้ถึงวันใน 7 วันนี้ 📋\n${lines.join("\n")}`,
   expiringLine: (name: string, date: string, days: number) =>
