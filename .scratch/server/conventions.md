@@ -40,6 +40,7 @@ Decisions from the design session. The LINE bot server is built first. See `docs
 ## Data
 
 - **Postgres** container on a named volume.
+  - Result (ticket 02): root `compose.yaml`; `infra/postgres-init.sql` creates `pukpui_test` on first start (tests migrate it and truncate per test). Migrate dev with `bun run --cwd apps/server db:migrate`; the Prisma client is generated to `apps/server/prisma/generated/` (gitignored, `postinstall`).
 - **Prisma 7** with `@prisma/adapter-pg`. Schema and client live in `apps/server/prisma/`. Move them to `packages/db` only when a second app needs the DB.
 - **Tables:**
   - Better Auth's own: `user`, `session`, `account`, `verification`.
