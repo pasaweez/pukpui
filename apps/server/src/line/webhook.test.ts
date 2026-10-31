@@ -532,6 +532,33 @@ describe("Confirmation card actions", () => {
     expect(await tap(`a=save&b=${batch.id}`, undefined, "Uother")).toBe(copy.noop);
     expect(await item(milk.id)).toMatchObject({ status: "draft", dateEdited: false });
   });
+
+  test("reminder หมดแล้ว marks the Item consumed with an undo; undo brings it back; repeats are no-ops", async () => {
+    const { t, batch, milk, tap, item } = await readBatch();
+    expect(await tap(`a=used&i=${milk.id}`)).toBe(copy.noop); // still a draft: not on any reminder
+    await tap(`a=save&b=${batch.id}`);
+
+    expect(await tap(`a=used&i=${milk.id}`)).toBe(copy.consumed("นมสด"));
+    expect(t.replies.at(-1)!.messages[0]!.quickReply).toEqual({
+      items: [{ type: "action", action: { type: "postback", label: copy.undo, data: `a=undo&i=${milk.id}` } }],
+    });
+    expect((await item(milk.id)).status).toBe("consumed");
+    expect(await tap(`a=used&i=${milk.id}`)).toBe(copy.noop);
+    expect(await tap(`a=snooze&i=${milk.id}`)).toBe(copy.noop);
+
+    expect(await tap(`a=undo&i=${milk.id}`)).toBe(copy.undone("นมสด"));
+    expect((await item(milk.id)).status).toBe("active");
+    expect(await tap(`a=undo&i=${milk.id}`)).toBe(copy.noop);
+    expect(await tap(`a=used&i=${milk.id}`, undefined, "Uother")).toBe(copy.noop);
+  });
+
+  test("reminder เตือนพรุ่งนี้ snoozes to tomorrow (Bangkok); a second tap is a no-op", async () => {
+    const { batch, cheese, tap, item } = await readBatch();
+    await tap(`a=save&b=${batch.id}`);
+    expect(await tap(`a=snooze&i=${cheese.id}`)).toBe(copy.snoozed("ชีส"));
+    expect((await item(cheese.id)).snoozeUntil).toEqual(new Date("2026-11-01T00:00:00Z"));
+    expect(await tap(`a=snooze&i=${cheese.id}`)).toBe(copy.noop);
+  });
 });
 
 /** A real EAN-13 photo (white padding so zxing sees a quiet zone); `scale` changes the bytes, not the code. */

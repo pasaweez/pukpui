@@ -22,6 +22,7 @@ model User {
   photoBatches  PhotoBatch[]
   items         Item[]
   barcodes      Barcode[]
+  reminders     Reminder[]
 
   @@map("user")
 }
@@ -157,4 +158,18 @@ model ShelfLife {
   confidence String? // Haiku's confidence; null for researched rows
 
   @@map("shelf_life")
+}
+
+// One daily reminder decision per User per Bangkok date; the unique key makes a second push impossible across restarts.
+model Reminder {
+  id            String   @id @default(uuid())
+  userId        String   @map("user_id")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date          DateTime @db.Date // Asia/Bangkok calendar date
+  itemIds       String[] @map("item_ids") // empty on a day with nothing due (no push)
+  lineMessageId String?  @map("line_message_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, date])
+  @@map("reminders")
 }
