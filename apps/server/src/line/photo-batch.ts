@@ -138,8 +138,8 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         const thumbKey = `thumbs/${userId}/${it.barcode ?? id}.jpg`;
         const thumb = await sharp(front)
           .rotate()
-          .resize(400, 400, { fit: "inside", withoutEnlargement: true })
-          .jpeg({ quality: 80 })
+          .resize(1024, 1024, { fit: "inside", withoutEnlargement: true }) // LINE Flex image max; 400 px looked blurry full-width
+          .jpeg({ quality: 85 })
           .toBuffer();
         await deps.storage.write(thumbKey, thumb, { type: "image/jpeg" });
         return { ...it, id, thumbKey };
