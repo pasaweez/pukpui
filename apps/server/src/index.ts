@@ -4,6 +4,7 @@ import { createAuth } from "./auth";
 import { createDb } from "./db";
 import { parseEnv } from "./env";
 import { createLabelReader } from "./label-reader/read";
+import { remindTick } from "./reminders/tick";
 import { createEstimator } from "./shelf-life";
 import { createStorage } from "./storage";
 
@@ -16,10 +17,12 @@ try {
 }
 
 const db = createDb(env.DATABASE_URL);
+const line = LineBotClient.fromChannelAccessToken({ channelAccessToken: env.LINE_CHANNEL_ACCESS_TOKEN });
+const now = () => new Date();
 const app = createApp({
   channelSecret: env.LINE_CHANNEL_SECRET,
-  line: LineBotClient.fromChannelAccessToken({ channelAccessToken: env.LINE_CHANNEL_ACCESS_TOKEN }),
-  now: () => new Date(),
+  line,
+  now,
   schedule: (fn, ms) => {
     const t = setTimeout(fn, ms);
     return () => clearTimeout(t);
@@ -35,6 +38,9 @@ const app = createApp({
   labelReader: createLabelReader(env.ANTHROPIC_API_KEY),
   estimator: createEstimator(env.ANTHROPIC_API_KEY),
 });
+
+// Daily reminders: single instance assumed (conventions.md); the reminders unique key guards restarts.
+setInterval(() => void remindTick({ db, line, now }).catch(console.error), 60_000);
 
 console.log(`pukpui server on :${env.PORT}`);
 export default { port: env.PORT, fetch: app.fetch };

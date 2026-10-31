@@ -31,9 +31,10 @@ export const lineWebhook = (deps: Deps) => {
       } else if (event.type === "message" && event.message.type === "image" && event.replyToken && lineUserId) {
         addPhoto(lineUserId, event.replyToken, event.message);
       } else if (event.type === "postback" && event.replyToken && lineUserId) {
+        const reply = await cardAction(deps, lineUserId, event.postback);
         await deps.line.replyMessage({
           replyToken: event.replyToken,
-          messages: [{ type: "text", text: await cardAction(deps, lineUserId, event.postback) }],
+          messages: [typeof reply === "string" ? { type: "text", text: reply } : reply],
         });
       } else if (event.type === "message" && event.message.type === "text" && event.replyToken) {
         await deps.line.replyMessage({
