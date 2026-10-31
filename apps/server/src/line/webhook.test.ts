@@ -809,29 +809,38 @@ describe("Item photos", () => {
     expect(dominant.b).toBeGreaterThan(200); // image 3 (blue), not image 2
   });
 
-  test("the date photo is an inset in the hero's bottom-right; tapping it opens the date photo", async () => {
+  test("the hero shows the front and the date photo side by side, equal halves; tapping the date half opens it", async () => {
     const t = setup({ photos, reader: reading({ name: "ซอส", images: [1, 2], front_image: 2, date_image: 1 }) });
     await send(t.app, imageEvent(1), imageEvent(2));
     await t.elapse();
     const [sauce] = (t.replies[0]!.messages[0] as unknown as Carousel).contents.contents;
     type Box = { type: string; contents: (Box & { url?: string })[]; action?: { type: string; uri: string } };
     const box = (sauce as unknown as { hero: Box }).hero;
-    expect(box).toMatchObject({ type: "box", contents: [{ type: "image" }, { type: "box", position: "absolute" }] });
-    const [front, inset] = box.contents;
+    // Two 2:3 halves make the same 4:3 hero as a single photo.
+    const half = { type: "image", size: "full", aspectRatio: "2:3", aspectMode: "cover" };
+    expect(box).toMatchObject({
+      type: "box",
+      layout: "horizontal",
+      contents: [
+        { type: "box", flex: 1, contents: [half] },
+        { type: "box", flex: 1, contents: [half] },
+      ],
+    });
+    const [front, date] = [box.contents[0]!.contents[0]!, box.contents[1]!];
     const dominant = async (url: string) => {
       const res = await t.app.request(new URL(url).pathname);
       expect(res.status).toBe(200);
       return (await sharp(Buffer.from(await res.arrayBuffer())).stats()).dominant;
     };
     expect((await dominant(front!.url!)).g).toBeGreaterThan(200); // image 2 (green) is the front
-    expect(inset!.action!.type).toBe("uri");
-    expect(inset!.contents[0]!.url).toBe(inset!.action!.uri);
-    expect((await dominant(inset!.action!.uri)).r).toBeGreaterThan(200); // image 1 (red) is the date photo
+    expect(date!.action!.type).toBe("uri");
+    expect(date!.contents[0]!.url).toBe(date!.action!.uri);
+    expect((await dominant(date!.action!.uri)).r).toBeGreaterThan(200); // image 1 (red) is the date photo
     const item = await db.item.findFirstOrThrow();
     expect(item.dateThumbKey).toBe(`thumbs/${item.userId}/${item.id}-date.jpg`);
   });
 
-  test("no inset when the date photo is the front photo or there is none", async () => {
+  test("a single full-width front photo when the date photo is the front photo or there is none", async () => {
     const t = setup({
       photos,
       reader: reading(

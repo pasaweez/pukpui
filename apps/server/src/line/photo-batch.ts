@@ -179,7 +179,7 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
           it.front_image != null && it.images.includes(it.front_image)
             ? it.front_image
             : (it.images.find((n) => !hints.some((h) => h.image === n)) ?? it.images[0] ?? 0);
-        // The date photo becomes the card's inset (also for a remembered barcode: its date is new), unless it is the front.
+        // The date photo becomes the right half of the card's hero (also for a remembered barcode: its date is new), unless it is the front.
         const dateId = it.date_image != null && it.images.includes(it.date_image) ? it.date_image : 0;
         const datePhoto = dateId !== frontId ? bytes[dateId - 1] : undefined;
         const dateThumbKey = datePhoto ? await thumb(`thumbs/${userId}/${id}-date.jpg`, datePhoto) : null;
