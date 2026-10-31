@@ -41,5 +41,5 @@ _Avoid_: Best before, BBE, BBD (as field names)
 The keeping period the label states, counted from MFG, e.g. "consume within 6 months".
 
 **Reminder Date (วันที่ใช้เตือน)**:
-The single date per Item that Pukpui counts down to for reminders. Chosen from EXP first, then BBF, then MFG + Shelf Life.
+The single date per Item that Pukpui counts down to for reminders. Chosen from EXP first, then BBF, then MFG + Shelf Life, then the latest date printed with no marker (always Flagged).
 _Avoid_: expiry date (when meaning the system-computed value)

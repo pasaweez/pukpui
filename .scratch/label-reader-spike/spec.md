@@ -67,7 +67,7 @@ A standalone experiment tool, separate from the real system. It takes Photo Batc
   - **Eval runner**: loops matrix × Photo Batch × repeats, estimates cost first, logs, tracks cumulative budget, writes reports
 - Raw per-Item schema (concept; field names may change during implementation):
   - `name`, `images` (image ids within the batch), `barcode` (chosen from hints, or null), `mfg`, `exp`, `bbf` (ISO `YYYY-MM-DD`, or `YYYY-MM` when the label has only month and year, or null), `shelf_life` (amount + unit, or null), `unlabeled_dates` (dates with no type marker), `raw_text` (the date text as printed on the label), `confidence` (level)
-- Reminder Date = EXP if present, else BBF, else MFG + Shelf Life, else null; `YYYY-MM` becomes the last day of that month
+- Reminder Date = EXP if present, else BBF, else MFG + Shelf Life, else the latest unlabeled date (always Flagged), else null; `YYYY-MM` becomes the last day of that month
 - Flag rules per the PRD: Reminder Date more than one year before today, more than three years after today, low confidence, or null Reminder Date
 - Images are sent with an image id (their order) so the model can refer to them; real file names are not sent
 - System prompt + schema are fixed and placed first for prompt caching; per-request parts (images, hints) go last

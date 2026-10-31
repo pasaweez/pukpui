@@ -4,10 +4,10 @@
 
 **Blocked by:** 02 — Barcodes as hints; 04 — Collect Photo Batches and approve ground truth; 07 — Tuning / test split
 
-**Status:** ready-for-agent
+**Status:** done — 95% not reached (test 90.7%, zero Silent Errors); developer accepted. See `../report.md`.
 
-- [ ] Every prompt change bumps the prompt version; every result references its version
-- [ ] Diagnosis uses tuning-split detail only; the test split is consulted only for aggregate scores (never open `runs/*eval-test-*` logs)
+- [x] Every prompt change bumps the prompt version; every result references its version
+- [x] Diagnosis uses tuning-split detail only; the test split is consulted only for aggregate scores (never open `runs/*eval-test-*` logs)
 - [ ] The agent stops and asks the developer at 50% and 90% of the $20 budget
 - [ ] Stops on: cheapest passing config found (test ≥ 95%, zero Silent Errors), or 3 rounds without improvement
-- [ ] Final report: round-by-round history, per-config comparison, recommended prompt/schema/config, and remaining failure patterns
+- [x] Final report: round-by-round history, per-config comparison, recommended prompt/schema/config, and remaining failure patterns
