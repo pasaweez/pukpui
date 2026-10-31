@@ -71,9 +71,13 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
     await Promise.all(photoKeys.map((key, i) => deps.storage.write(key, bytes[i]!, { type: `image/${formats[i]}` })));
     await deps.db.photoBatch.create({ data: { id: batchId, userId, photoKeys } });
 
-    const items = interpret(await deps.labelReader(bytes), bangkokDate(deps.now()));
+    const items = interpret(await deps.labelReader(bytes), bangkokDate(deps.now())).map((it) => ({
+      ...it,
+      id: crypto.randomUUID(),
+    }));
     await deps.db.item.createMany({
       data: items.map((it) => ({
+        id: it.id,
         userId,
         batchId,
         name: it.name,
@@ -92,7 +96,7 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         notes: it.notes,
       })),
     });
-    await send(deps, lineUserId, replyToken, confirmationMessages(items));
+    await send(deps, lineUserId, replyToken, confirmationMessages(batchId, items));
   } catch (e) {
     console.error("photo batch failed", e);
     await send(deps, lineUserId, replyToken, [{ type: "text", text: copy.readFailed }]).catch((e2) =>
