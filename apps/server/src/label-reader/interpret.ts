@@ -1,11 +1,18 @@
 import type { RawItem, RawOutput, ShelfLife } from "./read";
 
-export type Flag = "no_reminder_date" | "unreadable_date" | "too_old" | "too_far" | "low_confidence" | "unlabeled_date";
+export type Flag =
+  | "no_reminder_date"
+  | "unreadable_date"
+  | "too_old"
+  | "too_far"
+  | "low_confidence"
+  | "unlabeled_date"
+  | "estimated";
 /** Notes explain how a Reminder Date was filled in; unlike Flags they don't mean Pukpui is unsure. */
 export type Note = "month_end" | "remembered"; // remembered: name taken from barcode memory
 export type Item = RawItem & {
   reminder_date: string | null;
-  reminder_source: "exp" | "bbf" | "mfg+shelf_life" | "unlabeled" | null;
+  reminder_source: "exp" | "bbf" | "mfg+shelf_life" | "unlabeled" | "estimate" | null; // estimate: fresh-food keeping time
   flags: Flag[];
   notes: Note[];
 };

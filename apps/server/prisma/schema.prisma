@@ -146,3 +146,15 @@ model Barcode {
   @@id([userId, code])
   @@map("barcodes")
 }
+
+// Fresh-food keeping times: the researched seed table (see the shelf_life migration), plus Haiku answers for unknown foods.
+// `name` is matched as a substring of an Item name; the longest match wins.
+model ShelfLife {
+  name       String  @id
+  category   String
+  fridgeDays Int     @map("fridge_days")
+  source     String // research citation, or "haiku"
+  confidence String? // Haiku's confidence; null for researched rows
+
+  @@map("shelf_life")
+}

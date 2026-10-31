@@ -5,6 +5,7 @@ import { copy } from "../copy";
 import { readBarcodes } from "../label-reader/barcode";
 import { interpret } from "../label-reader/interpret";
 import { confirmationMessages } from "./card";
+import { fridgeDays } from "../shelf-life";
 import { lineUser } from "./users";
 
 // The batch closes 3 s after the last photo, or after the last image set completes: the LINE extension
@@ -94,10 +95,21 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
     await deps.db.photoBatch.create({ data: { id: batchId, userId, photoKeys, photoHashes: hashes } });
 
     const hints = (await Promise.all(bytes.map((b, i) => readBarcodes(i + 1, b)))).flat();
-    const read = interpret(
-      await deps.labelReader(bytes, hints),
-      bangkokDate(deps.now()),
-      hints.map((h) => h.value),
+    const today = bangkokDate(deps.now());
+    const read = await Promise.all(
+      interpret(
+        await deps.labelReader(bytes, hints),
+        today,
+        hints.map((h) => h.value),
+      ).map(async (it) => {
+        if (it.reminder_date) return it;
+        // No printed date: estimate from the fresh-food keeping time, counted from today; always Flagged.
+        const days = await fridgeDays(deps.db, deps.estimator, it.name);
+        if (days === null) return it;
+        const date = new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+        const flags = [...it.flags.filter((f) => f !== "no_reminder_date"), "estimated" as const];
+        return { ...it, reminder_date: date, reminder_source: "estimate" as const, flags };
+      }),
     );
     const known = await deps.db.barcode.findMany({
       where: { userId, code: { in: read.flatMap((it) => it.barcode ?? []) } },
