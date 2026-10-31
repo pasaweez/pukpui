@@ -50,6 +50,7 @@ function setup(
     photos?: Record<string, Uint8Array>;
     estimator?: Estimator;
     parser?: CommandParser;
+    now?: () => Date;
   } = {},
 ) {
   const replies: Reply[] = [];
@@ -81,7 +82,7 @@ function setup(
   const app = createApp({
     channelSecret: secret,
     line,
-    now: () => now,
+    now: o.now ?? (() => now),
     schedule: (fn, ms) => {
       const t = { fn, ms, cancelled: false };
       timers.push(t);
@@ -447,6 +448,7 @@ describe("Photo Batch", () => {
     expect(empty.replies[0]!.messages).toEqual([{ type: "text", text: copy.noItems }]);
 
     const failing = setup({
+      now: () => new Date(now.getTime() + 5 * 60_000), // a new card, not a merge into the empty one
       reader: async () => {
         throw new Error("boom");
       },
@@ -641,7 +643,7 @@ describe("Duplicate photos", () => {
 
     await sendPhotos(1, 3);
     expect(t.read.at(-1)).toEqual([jpegs[2]]);
-    expect(await db.photoBatch.count()).toBe(3);
+    expect(await db.photoBatch.count()).toBe(2); // the re-send merged into (replaced) the first unsaved batch
   });
 
   test("photos of a removed or used-up Item can be sent again and are read again", async () => {
@@ -659,6 +661,94 @@ describe("Duplicate photos", () => {
   });
 });
 
+describe("Photos sent one by one", () => {
+  /** Photo 1 (date panel, red) then photo 2 (front, green) `gapMs` apart, each its own batch. */
+  async function oneByOne(gapMs: number) {
+    let clock = now;
+    const t = setup({
+      photos,
+      now: () => clock,
+      reader: async (p) => ({
+        items: [
+          raw(
+            p.length === 1
+              ? { name: "นม", exp: "2026-11-20" }
+              : { name: "นมสด", images: [1, 2], front_image: 2, exp: "2026-11-20" },
+          ),
+        ],
+      }),
+    });
+    await send(t.app, imageEvent(1));
+    await t.elapse();
+    clock = new Date(now.getTime() + gapMs);
+    await send(t.app, imageEvent(2));
+    await t.elapse();
+    return t;
+  }
+
+  test("a photo 20 s after an unsaved card joins it: one Item with the front as hero; old taps are no-ops", async () => {
+    const t = await oneByOne(20_000);
+    expect(t.read).toEqual([[jpegs[0]], [jpegs[0], jpegs[1]]]); // old photo first, read from storage
+    const batches = await db.photoBatch.findMany({ include: { items: true } });
+    expect(batches).toHaveLength(1);
+    const [batch] = batches;
+    expect(batch!.items.map((it) => [it.name, it.images, it.status])).toEqual([["นมสด", [1, 2], "draft"]]);
+    // Photos stored once: the merged batch points at the first photo's original.
+    const originals = [...t.stored.keys()].filter((k) => k.startsWith("originals/"));
+    expect(originals).toHaveLength(2);
+    expect(batch!.photoKeys.toSorted()).toEqual(originals.toSorted());
+    expect(batch!.photoKeys[0]).not.toContain(batch!.id);
+
+    const [first, second] = t.replies;
+    const oldItemId = (first!.messages[0] as unknown as Carousel).contents.contents[0]!.footer.contents[1]!.action as {
+      data: string;
+    };
+    const oldSave = (first!.messages[1] as unknown as SaveAll).contents.body.contents[0]!.action as { data: string };
+    expect(second!.messages[0]).toEqual({ type: "text", text: copy.cardUpdated });
+    const card = (second!.messages[1] as unknown as Carousel).contents.contents;
+    expect(card.map(texts)).toEqual([[copy.cardIndex(1, 1), "นมสด", "หมดอายุ 20 พ.ย. 69"]]);
+    const res = await t.app.request(new URL((card[0] as unknown as { hero: { url: string } }).hero.url).pathname);
+    const { dominant } = await sharp(Buffer.from(await res.arrayBuffer())).stats();
+    expect(dominant.g).toBeGreaterThan(200); // the front (green), not the date photo
+    // A new URL: LINE caches a hero by URL, so reusing the old card's would show the date photo again.
+    const oldHero = (first!.messages[0] as unknown as Carousel).contents.contents[0] as unknown as {
+      hero: { url: string };
+    };
+    expect((card[0] as unknown as { hero: { url: string } }).hero.url).not.toBe(oldHero.hero.url);
+
+    const tap = async (n: number, data: string, params?: Record<string, string>) => {
+      await send(t.app, postbackEvent(n, data, params));
+      return (t.replies.at(-1)!.messages[0] as { text: string }).text;
+    };
+    expect(await tap(1, oldItemId.data)).toBe(copy.noop);
+    expect(await tap(2, oldItemId.data.replace("remove", "date"), { date: "2026-12-01" })).toBe(copy.noop);
+    expect(await tap(3, oldSave.data)).toBe(copy.noop);
+    expect(await tap(4, `a=save&b=${batch!.id}`)).toBe(copy.saved(1));
+    expect(await tap(5, `a=save&b=${batch!.id}`)).toBe(copy.noop);
+    expect(await db.item.count({ where: { status: "active" } })).toBe(1);
+  });
+
+  test("a gap of 5 minutes or more gives two cards", async () => {
+    const t = await oneByOne(5 * 60_000);
+    expect(t.read).toEqual([[jpegs[0]], [jpegs[1]]]);
+    expect(await db.photoBatch.count()).toBe(2);
+    expect(t.replies[1]!.messages[0]).not.toEqual({ type: "text", text: copy.cardUpdated });
+  });
+
+  test("a photo after Save all starts a new card", async () => {
+    let clock = now;
+    const t = setup({ photos, now: () => clock, reader: reading({ name: "นม", exp: "2026-11-20" }) });
+    await send(t.app, imageEvent(1));
+    await t.elapse();
+    await send(t.app, postbackEvent(1, `a=save&b=${(await db.photoBatch.findFirstOrThrow()).id}`));
+    clock = new Date(now.getTime() + 20_000);
+    await send(t.app, imageEvent(2));
+    await t.elapse();
+    expect(t.read).toEqual([[jpegs[0]], [jpegs[1]]]);
+    expect(await db.photoBatch.count()).toBe(2);
+  });
+});
+
 describe("Barcode memory", () => {
   const code = "8859542702970";
 
@@ -672,8 +762,8 @@ describe("Barcode memory", () => {
     expect(t.hints).toEqual([[{ image: 2, value: code, format: "EAN13" }]]);
 
     const [user] = await lineUsers();
-    const thumbKey = `thumbs/${user!.id}/${code}.jpg`;
     const first = (await db.photoBatch.findFirst({ include: { items: true } }))!;
+    const thumbKey = `thumbs/${user!.id}/${first.items[0]!.id}.jpg`;
     expect(first.items[0]).toMatchObject({ barcode: code, thumbKey });
     // The thumbnail is the front (the photo without the barcode), shrunk.
     const { dominant } = await sharp(t.stored.get(thumbKey) as Uint8Array).stats();
@@ -814,7 +904,8 @@ describe("Items with no printed date", () => {
       confidence: "low",
     });
 
-    const t3 = setup({ reader: reading({ name: "น้ำบูดู" }) });
+    // A later card (past the 5-minute merge window).
+    const t3 = setup({ reader: reading({ name: "น้ำบูดู" }), now: () => new Date(now.getTime() + 5 * 60_000) });
     await noDateCard(t3);
     expect(t3.estimated).toEqual([]);
     expect(await db.item.count({ where: { reminderDate: new Date("2026-11-05T00:00:00Z") } })).toBe(2);

@@ -16,6 +16,8 @@ export const QUIET_MS = 3_000;
 // ponytail: an image set that never completes (a photo failed to upload) still closes, just later.
 export const INCOMPLETE_SET_MS = 30_000;
 const MESSAGES_PER_REQUEST = 5; // LINE reply/push limit
+// A photo sent within 5 min of the User's latest unsaved card joins that card's Photo Batch (in-app camera: one photo per send).
+export const MERGE_MS = 5 * 60_000;
 
 type Photo = { messageId: string; replyToken: string; setId?: string; index?: number };
 
@@ -60,15 +62,33 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         async (p) => new Uint8Array(Buffer.concat(await (await deps.line.getMessageContent(p.messageId)).toArray())),
       ),
     );
-    // Exact duplicates (same SHA-256) are dropped before anything is stored or read: repeats within this batch,
-    // and photos of an Item still on the User's list (active). Photos of an unsaved card, or of an Item that was
-    // removed or used up, may be sent again.
+    // The latest card still unsaved and recent: claim its batch (the delete cascades to its drafts, so the old
+    // card's taps match nothing and get the no-op reply), then read its stored originals again with the new photos.
+    // A Save all tapped in between wins: the claim deletes nothing and this becomes a new batch.
+    // ponytail: a photo landing while the previous batch is still being read takes that batch over; the earlier read
+    // then fails its insert and says sorry, and the new card carries both.
+    const latest = await deps.db.photoBatch.findFirst({ where: { userId }, orderBy: { createdAt: "desc" } });
+    const merged =
+      latest?.status === "read" &&
+      deps.now().getTime() - latest.createdAt.getTime() < MERGE_MS &&
+      (await deps.db.photoBatch.deleteMany({ where: { id: latest.id, status: "read" } })).count
+        ? latest
+        : null;
+    const old = merged
+      ? await Promise.all(merged.photoKeys.map(async (k) => new Uint8Array(await deps.storage.file(k).arrayBuffer())))
+      : [];
+    // Exact duplicates (same SHA-256) are dropped before anything is stored or read: repeats within this batch
+    // (merged photos included), and photos of an Item still on the User's list (active). Photos of an unsaved card,
+    // or of an Item that was removed or used up, may be sent again.
     const allHashes = all.map((b) => new Bun.CryptoHasher("sha256").update(b).digest("hex"));
     const saved = await deps.db.photoBatch.findMany({
       where: { userId, status: "saved", photoHashes: { hasSome: allHashes } },
       select: { photoHashes: true, items: { where: { status: "active" }, select: { images: true } } },
     });
-    const seen = new Set(saved.flatMap((b) => b.items.flatMap((it) => it.images.map((n) => b.photoHashes[n - 1]!))));
+    const seen = new Set([
+      ...(merged?.photoHashes ?? []),
+      ...saved.flatMap((b) => b.items.flatMap((it) => it.images.map((n) => b.photoHashes[n - 1]!))),
+    ]);
     const keep = allHashes.map((h) => !seen.has(h) && !!seen.add(h));
     const bytes = all.filter((_, i) => keep[i]);
     const hashes = allHashes.filter((_, i) => keep[i]);
@@ -80,7 +100,9 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         kept: hashes.map((h) => h.slice(0, 12)),
       }),
     );
-    if (!bytes.length) return await send(deps, lineUserId, replyToken, [{ type: "text", text: copy.alreadySaved }]);
+    // A re-sent photo of the merged card still gives a fresh card.
+    if (!bytes.length && !merged)
+      return await send(deps, lineUserId, replyToken, [{ type: "text", text: copy.alreadySaved }]);
 
     // Spec check "does LINE always deliver JPEG?": log what actually arrives.
     const formats = await Promise.all(
@@ -96,9 +118,21 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
     console.log(JSON.stringify({ event: "photo_batch", lineUserId, photos: bytes.length, formats }));
 
     const batchId = crypto.randomUUID();
-    const photoKeys = formats.map((f, i) => `originals/${userId}/${batchId}/${i + 1}.${f === "jpeg" ? "jpg" : f}`);
-    await Promise.all(photoKeys.map((key, i) => deps.storage.write(key, bytes[i]!, { type: `image/${formats[i]}` })));
-    await deps.db.photoBatch.create({ data: { id: batchId, userId, photoKeys, photoHashes: hashes } });
+    const newKeys = formats.map(
+      (f, i) => `originals/${userId}/${batchId}/${old.length + i + 1}.${f === "jpeg" ? "jpg" : f}`,
+    );
+    await Promise.all(newKeys.map((key, i) => deps.storage.write(key, bytes[i]!, { type: `image/${formats[i]}` })));
+    // Merged: the old photos first (image ids 1…n keep pointing at them), stored once under the old batch's keys.
+    await deps.db.photoBatch.create({
+      data: {
+        id: batchId,
+        userId,
+        photoKeys: [...(merged?.photoKeys ?? []), ...newKeys],
+        photoHashes: [...(merged?.photoHashes ?? []), ...hashes],
+        createdAt: deps.now(),
+      },
+    });
+    bytes.unshift(...old);
 
     const hints = (await Promise.all(bytes.map((b, i) => readBarcodes(i + 1, b)))).flat();
     const { today } = bangkok(deps.now());
@@ -131,7 +165,8 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
             thumbKey: memory.thumbKey,
             notes: [...it.notes, "remembered" as const],
           };
-        // Written now so Save all needs no storage read; an unsaved barcode card's thumbnail is overwritten next time.
+        // Written now so Save all needs no storage read. Keyed per Item, never overwritten: LINE caches a hero by URL,
+        // so a merged card reusing an earlier card's key would show the earlier photo. Barcode memory keeps the saved key.
         // ponytail: a never-saved draft's per-Item thumbnail stays in thumbs/ until delete-all (not under the 30-day rule).
         // The reader picks the front photo; fallback: the first photo without a barcode.
         const frontId =
@@ -140,7 +175,7 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
             : (it.images.find((n) => !hints.some((h) => h.image === n)) ?? it.images[0] ?? 0);
         const front = bytes[frontId - 1];
         if (!front) return { ...it, id, thumbKey: null };
-        const thumbKey = `thumbs/${userId}/${it.barcode ?? id}.jpg`;
+        const thumbKey = `thumbs/${userId}/${id}.jpg`;
         const thumb = await sharp(front)
           .rotate()
           .resize(1024, 1024, { fit: "inside", withoutEnlargement: true }) // LINE Flex image max; 400 px looked blurry full-width
@@ -172,15 +207,11 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         notes: it.notes,
       })),
     });
-    await send(
-      deps,
-      lineUserId,
-      replyToken,
-      confirmationMessages(
-        batchId,
-        items.map((it) => ({ ...it, photo: it.thumbKey && photoUrl(deps, it.thumbKey) })),
-      ),
+    const card = confirmationMessages(
+      batchId,
+      items.map((it) => ({ ...it, photo: it.thumbKey && photoUrl(deps, it.thumbKey) })),
     );
+    await send(deps, lineUserId, replyToken, merged ? [{ type: "text", text: copy.cardUpdated }, ...card] : card);
   } catch (e) {
     console.error("photo batch failed", e);
     await send(deps, lineUserId, replyToken, [{ type: "text", text: copy.readFailed }]).catch((e2) =>

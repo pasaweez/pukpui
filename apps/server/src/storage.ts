@@ -1,5 +1,5 @@
 // Photos live in MinIO (bucket `photos`): originals/<userId>/<batchId>/<imageId>.<ext>, and front thumbnails
-// thumbs/<userId>/<barcode>.jpg (barcode memory) or thumbs/<userId>/<itemId>.jpg; a lifecycle rule
+// thumbs/<userId>/<itemId>.jpg (barcode memory points at the first saved one); a lifecycle rule
 // (compose.yaml minio-init) expires originals/ after 30 days, never thumbs/.
 export const createStorage = (config: {
   endpoint: string;
