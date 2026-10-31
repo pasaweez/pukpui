@@ -292,17 +292,33 @@ describe("Photo Batch", () => {
     });
   });
 
-  test("an image set closes as soon as its total arrives, in image-set order, across requests", async () => {
+  test("an image set closes 3 s after its total arrives, in image-set order, across requests", async () => {
     const t = setup({ photos, reader: reading({ name: "a", exp: "2027-01-01" }) });
     const set = (index: number) => ({ id: "set1", index, total: 3 });
     await send(t.app, imageEvent(3, set(3)), imageEvent(1, set(1)));
     expect(t.timers.at(-1)!.ms).toBe(30_000); // incomplete set waits longer than 3 s
     await send(t.app, imageEvent(2, set(2)));
-    expect(t.timers.at(-1)!.ms).toBe(0);
+    expect(t.timers.at(-1)!.ms).toBe(3000);
 
     await t.elapse();
     expect(t.read).toEqual([[jpegs[0], jpegs[1], jpegs[2]]]);
     expect(t.replies.map((r) => r.replyToken)).toEqual(["reply-2"]);
+  });
+
+  test("image sets sent back to back (the extension's ≤10 split) merge into one Photo Batch, set by set", async () => {
+    const t = setup({ photos, reader: reading({ name: "a", exp: "2027-01-01" }) });
+    await send(
+      t.app,
+      imageEvent(2, { id: "setA", index: 2, total: 2 }),
+      imageEvent(1, { id: "setA", index: 1, total: 2 }),
+    );
+    expect(t.timers.at(-1)!.ms).toBe(3000);
+    await send(t.app, imageEvent(3, { id: "setB", index: 1, total: 1 }));
+
+    await t.elapse();
+    expect(t.read).toEqual([[jpegs[0], jpegs[1], jpegs[2]]]);
+    expect(t.replies.map((r) => r.replyToken)).toEqual(["reply-3"]);
+    expect(await db.photoBatch.count()).toBe(1);
   });
 
   test("a batch larger than 12 Items is split into carousels of 12; unclear Items get a close-up request", async () => {

@@ -104,7 +104,7 @@ Every reply uses a reply token; push is used only for the one daily reminder per
   - Sends replies (reply token first, push only from the reminder tick) and shows the loading animation while a Photo Batch is being read.
 - **Photo Batch intake.**
   - Collects image events per User.
-  - Closes the batch when the image-set total is reached, or 3 seconds after the last photo when no image set is present.
+  - Closes the batch 3 seconds after the last photo, or 3 seconds after an image set's total is reached (so back-to-back image sets merge into one batch).
   - Stores originals in MinIO and drops exact duplicates by content hash.
   - Reads barcodes with a library (zxing-wasm, as in the spike), then calls the label reader once per batch.
   - Uses the reply token of the last event in the batch.
@@ -227,7 +227,8 @@ Every reply uses a reply token; push is used only for the one daily reminder per
 - How the image set behaves for large batches.
   - Result: the extension splits a 25-photo send into image sets of 10, 10 and 5, each with its own id and `total`. Under the "close when the set total arrives" rule, that send became 3 Photo Batches and 3 cards.
   - Two Items whose photos straddled a set boundary were read twice, once in each batch: one as a correct duplicate, the other with both halves Flagged.
-  - Open: whether the phone app splits large sends the same way. If it does, wait about 3 s after a set completes for a following set before closing.
+  - Decided (ticket 04 prefactor): when an image set completes, the batch waits the same 3 s quiet window for a following photo or set from that User, and they merge into one Photo Batch. Photos keep their order within a set; sets keep the order their first photo arrived.
+  - Still unverified: whether the phone app splits large sends the same way; the rule covers it either way.
 - The maximum number of bubbles in a Flex carousel. Split the card into several carousels if a batch exceeds it.
   - Result: per the Messaging API reference, a carousel holds at most 12 bubbles (50 KB of JSON), and a reply or push holds at most 5 messages. A reply token must be used within about 1 minute. `loadingSeconds` is 5 to 60 in steps of 5.
 
