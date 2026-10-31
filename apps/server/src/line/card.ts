@@ -35,7 +35,31 @@ export const hero = (url: string): messagingApi.FlexImage => ({
   aspectMode: "cover",
 });
 
-type Draft = Item & { id: string; photo: string | null };
+/** Hero with the date photo inset bottom-right; tapping the inset opens the date photo (Flex absolute position and box
+ * uri action: Messaging API reference, checked 2026-10-31). */
+const insetHero = (front: string, date: string): messagingApi.FlexBox => ({
+  type: "box",
+  layout: "vertical",
+  paddingAll: "0px",
+  contents: [
+    hero(front),
+    {
+      type: "box",
+      layout: "vertical",
+      position: "absolute",
+      offsetBottom: "8px",
+      offsetEnd: "8px",
+      width: "45%",
+      cornerRadius: "8px",
+      borderWidth: "2px",
+      borderColor: "#FFFFFF",
+      action: { type: "uri", uri: date },
+      contents: [hero(date)],
+    },
+  ],
+});
+
+type Draft = Item & { id: string; photo: string | null; datePhoto: string | null };
 
 function bubble(it: Draft, i: number, n: number): messagingApi.FlexBubble {
   const date =
@@ -45,7 +69,7 @@ function bubble(it: Draft, i: number, n: number): messagingApi.FlexBubble {
   return {
     type: "bubble",
     size: "kilo",
-    ...(it.photo ? { hero: hero(it.photo) } : {}),
+    ...(it.photo ? { hero: it.datePhoto ? insetHero(it.photo, it.datePhoto) : hero(it.photo) } : {}),
     body: {
       type: "box",
       layout: "vertical",
