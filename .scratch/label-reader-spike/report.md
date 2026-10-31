@@ -53,7 +53,7 @@ Stopped after round 2: the tuning split has no errors left to diagnose and the t
 | haiku/2576/low | 73.1% | 3 | 0.027 |
 
 - 1024 px matches 1568 px at half the input tokens. 768 px starts losing small BBF print.
-- Haiku is ~17× cheaper but 15–20 points less accurate and produces Silent Errors; larger images make Silent Errors worse.
+- Haiku is ~17× cheaper but 11–19 points less accurate and produces Silent Errors; larger images make Silent Errors worse.
 - Effort medium does not help Sonnet.
 
 ## Remaining failure patterns
@@ -67,7 +67,7 @@ Test-split detail was not opened. From the ground-truth review (where Opus at 25
 
 ## Not covered
 
-- No labels with Thai Buddhist Era years, two-digit BE years, or MFG + Shelf Life appeared in the data, so those paths are tested only by unit tests.
+- No labels with Thai Buddhist Era years, two-digit BE years, or MFG + Shelf Life appeared in the data (checked `raw_text` in the draft logs), so those paths are tested only by unit tests.
 - Barcode hits are low (5/53 on batch-001); barcodes are not useful as a matching key yet.
-- Prompt caching never hit (`cache_read` 0); the fixed prompt may be below the cache minimum for this request shape.
+- Prompt caching works: the system prompt (1,519 tokens) is read from cache on back-to-back requests. It saves little because images dominate input.
 - Results come from a single household and one photographer.
