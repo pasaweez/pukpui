@@ -7,8 +7,8 @@
         2
       ],
       "mfg": "2025-11-08",
-      "exp": "2026-11-08",
-      "bbf": null,
+      "exp": null,
+      "bbf": "2026-11-08",
       "shelf_life": null,
       "reminder_date": "2026-11-08"
     },
