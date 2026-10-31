@@ -23,6 +23,7 @@ const commandSchema = z.discriminatedUnion("tool", [
     remind_at: settingsSchema.shape.remindAt.unwrap().nullable(),
   }),
   z.object({ tool: z.literal("list_expiring") }),
+  z.object({ tool: z.literal("delete_all_data") }),
   z.object({ tool: z.literal("ask_clarify"), question: z.string() }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
@@ -77,6 +78,11 @@ export async function textCommand(
     return copy.expiring(lines);
   }
 
+  if (cmd.tool === "delete_all_data") {
+    // The card names this User, so after a delete the old card can't touch the fresh User a later message creates.
+    return confirmCard(copy.deleteAsk, [copy.deleteWhat], copy.deleteConfirm, `a=delete_all&u=${userId}`);
+  }
+
   if (cmd.tool === "update_settings") {
     // Old versus new with a confirm button (Flex, since quick replies don't show everywhere); saved only on the tap.
     const old = await deps.db.profile.findUniqueOrThrow({
@@ -96,33 +102,7 @@ export async function textCommand(
     ]
       .filter(Boolean)
       .join("&");
-    return {
-      type: "flex",
-      altText: `${copy.settingsAsk} ${rows.join(", ")}`,
-      contents: {
-        type: "bubble",
-        body: {
-          type: "box",
-          layout: "vertical",
-          spacing: "sm",
-          contents: [
-            { type: "text", text: copy.settingsAsk, weight: "bold", wrap: true },
-            ...rows.map((text) => ({ type: "text" as const, text, size: "sm" as const, wrap: true })),
-          ],
-        },
-        footer: {
-          type: "box",
-          layout: "vertical",
-          contents: [
-            {
-              type: "button",
-              style: "primary",
-              action: { type: "postback", label: copy.confirm, data },
-            },
-          ],
-        },
-      },
-    };
+    return confirmCard(copy.settingsAsk, rows, copy.confirm, data);
   }
 
   // Pick commands: one match is acted on right away; several get a pick (each choice, or all) via the card postbacks.
@@ -157,6 +137,29 @@ export async function textCommand(
   };
 }
 
+/** A question, detail rows and one confirm button (Flex, since quick replies don't show everywhere). */
+const confirmCard = (ask: string, rows: string[], label: string, data: string): messagingApi.FlexMessage => ({
+  type: "flex",
+  altText: `${ask} ${rows.join(", ")}`,
+  contents: {
+    type: "bubble",
+    body: {
+      type: "box",
+      layout: "vertical",
+      spacing: "sm",
+      contents: [
+        { type: "text", text: ask, weight: "bold", wrap: true },
+        ...rows.map((text) => ({ type: "text" as const, text, size: "sm" as const, wrap: true })),
+      ],
+    },
+    footer: {
+      type: "box",
+      layout: "vertical",
+      contents: [{ type: "button", style: "primary", action: { type: "postback", label, data } }],
+    },
+  },
+});
+
 const MODEL = "claude-haiku-5-5";
 const SYSTEM = `You are the command parser of Pukpui, a Thai LINE bot that remembers expiry dates of the user's kitchen items and reminds them every day. The user writes in Thai. You get today's date in Thailand, their active items as a numbered list (with each item's current date), and their message. Call exactly one tool.
 
@@ -165,6 +168,7 @@ const SYSTEM = `You are the command parser of Pukpui, a Thai LINE bot that remem
 - set_expiry: the user gives or corrects an item's expiry date (e.g. "ขนมปังหมด 12 พ.ย.", "นมหมดอายุ 5/11/69", "แก้วันที่ไข่เป็นสิ้นเดือน"). "หมด" or "หมดอายุ" followed by a date is set_expiry, not consume_item.
 - update_settings: the user changes how many days ahead they are reminded ("เตือนล่วงหน้า 5 วัน" → advance_days 5) or the daily reminder time ("เตือนตอน 7 โมงเช้า" → remind_at "07:00", 24-hour HH:MM with two-digit hours). Use null for a setting they don't mention.
 - list_expiring: the user asks what is expiring soon or what they have (e.g. "มีอะไรใกล้หมดอายุบ้าง").
+- delete_all_data: only when the user explicitly asks to delete or erase ALL their data or their account, or to stop using Pukpui for good (e.g. "ลบข้อมูลทั้งหมด", "ลบบัญชี"). Never for one item: "ลบนม" means the milk is gone (consume_item). The server asks them to confirm first.
 - ask_clarify: anything else, or when you can't tell which of the above they want. Write one short, friendly question in Thai as Pukpui (a cute helper who calls itself ปุกปุย and ends sentences with น้า or นะ), saying what Pukpui can do: tell it something is used up, snooze a reminder, set an item's date, change reminder settings, or ask what is expiring soon.
 
 For consume_item, snooze_reminder and set_expiry, list the number of every item that could be the one they mean (same or similar food, any brand or size); the server asks them to pick when there are several. Use an empty list when none fits.
@@ -222,6 +226,13 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "list_expiring",
     description: "Show the user's items that are due within 7 days.",
+    strict: true,
+    input_schema: { type: "object", additionalProperties: false, properties: {} },
+  },
+  {
+    name: "delete_all_data",
+    description:
+      "Delete all of the user's data (items, photos, settings). Only on an explicit request to erase everything; the server asks to confirm.",
     strict: true,
     input_schema: { type: "object", additionalProperties: false, properties: {} },
   },

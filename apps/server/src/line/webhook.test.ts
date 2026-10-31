@@ -55,6 +55,7 @@ function setup(
   const pushes: Push[] = [];
   const loading: string[] = [];
   const stored = new Map<string, unknown>();
+  const deleted: string[] = [];
   const read: Uint8Array[][] = [];
   const hints: BarcodeHint[][] = [];
   const estimated: string[] = [];
@@ -92,6 +93,14 @@ function setup(
         stored.set(key, data);
         return 0;
       },
+      // ponytail: one page; the fake never truncates.
+      list: async (input) => ({
+        contents: [...stored.keys()].filter((k) => k.startsWith(input?.prefix ?? "")).map((key) => ({ key })),
+      }),
+      delete: async (key) => {
+        deleted.push(key);
+        stored.delete(key);
+      },
     },
     labelReader: async (photos, h) => {
       read.push(photos);
@@ -111,7 +120,7 @@ function setup(
   const elapse = async () => {
     for (const t of timers.splice(0)) if (!t.cancelled) await t.fn();
   };
-  return { app, replies, pushes, loading, stored, read, hints, estimated, parsed, timers, elapse };
+  return { app, replies, pushes, loading, stored, deleted, read, hints, estimated, parsed, timers, elapse };
 }
 
 const followEvent = (type: "follow" | "unfollow", n: number) => ({
@@ -963,5 +972,81 @@ describe("Typed commands", () => {
       "เตือน 3 วัน",
     );
     expect(text).toBe(copy.settingsSame);
+  });
+});
+
+describe("Delete all my data", () => {
+  const code = "8859542702970";
+  const say = (t: ReturnType<typeof setup>, n: number, text: string, userId = "U1234abcd") =>
+    send(t.app, {
+      ...textEvent.events[0],
+      source: { type: "user", userId },
+      replyToken: `del-${n}`,
+      message: { id: `del${n}`, type: "text", text, quoteToken: "q" },
+    });
+  const last = (t: ReturnType<typeof setup>) => t.replies.at(-1)!.messages[0] as messagingApi.Message;
+  const rows = (userId: string) =>
+    Promise.all([
+      db.user.count({ where: { id: userId } }),
+      db.account.count({ where: { userId } }),
+      db.profile.count({ where: { userId } }),
+      db.photoBatch.count({ where: { userId } }),
+      db.item.count({ where: { userId } }),
+      db.barcode.count({ where: { userId } }),
+      db.reminder.count({ where: { userId } }),
+    ]);
+
+  test("a typed request asks first; confirming deletes every row and object of that User only; a later message starts fresh", async () => {
+    const t = setup({
+      photos: { m1: jpegs[0]!, m2: await barcodePhoto(code, 2) },
+      reader: reading({ name: "น้ำมันปลา", images: [1, 2], barcode: code, exp: "2026-11-01" }),
+      parser: async (text) => (text === "ลบข้อมูลทั้งหมด" ? { tool: "delete_all_data" } : { tool: "list_expiring" }),
+    });
+    await send(t.app, imageEvent(1), imageEvent(2));
+    await t.elapse();
+    const [user] = await lineUsers();
+    const batch = await db.photoBatch.findFirstOrThrow();
+    await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
+    await remindTick({ db, line: { pushMessage: async () => ({ sentMessages: [] }) } as never, now: () => now });
+    // Another User, whose rows and photos must survive.
+    await say(t, 0, "สวัสดี", "U9999");
+    const other = (await lineUsers()).find((u) => u.accounts[0]!.accountId === "U9999")!;
+    t.stored.set(`originals/${other.id}/b/1.jpg`, jpegs[0]);
+    const mine = [...t.stored.keys()].filter((k) => k.includes(user!.id));
+    expect(mine).toHaveLength(3); // 2 originals + 1 thumbnail
+    expect(await rows(user!.id)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+
+    await say(t, 1, "ลบข้อมูลทั้งหมด");
+    const bubble = (last(t) as messagingApi.FlexMessage).contents as messagingApi.FlexBubble;
+    expect(bubble.body!.contents.map((c) => (c as { text: string }).text)).toEqual([copy.deleteAsk, copy.deleteWhat]);
+    expect((bubble.footer!.contents[0] as messagingApi.FlexButton).action).toEqual({
+      type: "postback",
+      label: copy.deleteConfirm,
+      data: `a=delete_all&u=${user!.id}`,
+    });
+    expect(t.deleted).toEqual([]); // nothing deleted before the tap
+    expect(await rows(user!.id)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+
+    // Another LINE user can't use this card.
+    await send(t.app, postbackEvent(2, `a=delete_all&u=${user!.id}`, undefined, "U9999"));
+    expect((last(t) as { text: string }).text).toBe(copy.noop);
+    expect(t.deleted).toEqual([]);
+
+    await send(t.app, postbackEvent(3, `a=delete_all&u=${user!.id}`));
+    expect((last(t) as { text: string }).text).toBe(copy.deletedAll);
+    expect(t.deleted.toSorted()).toEqual(mine.toSorted());
+    expect(await rows(user!.id)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    expect(await rows(other.id)).toEqual([1, 1, 1, 0, 0, 0, 0]);
+    expect(t.stored.has(`originals/${other.id}/b/1.jpg`)).toBe(true);
+
+    // A later message from the same LINE user gets a fresh User (as on follow); the old card stays harmless.
+    await say(t, 4, "มีอะไรใกล้หมดอายุบ้าง");
+    expect((last(t) as { text: string }).text).toBe(copy.nothingExpiring);
+    const fresh = (await lineUsers()).find((u) => u.accounts[0]!.accountId === "U1234abcd")!;
+    expect(fresh.id).not.toBe(user!.id);
+    expect(fresh.profile).toMatchObject({ advanceDays: 3, remindAt: "08:00", blockedAt: null });
+    await send(t.app, postbackEvent(5, `a=delete_all&u=${user!.id}`));
+    expect((last(t) as { text: string }).text).toBe(copy.noop);
+    expect(await db.user.count({ where: { id: fresh.id } })).toBe(1);
   });
 });
