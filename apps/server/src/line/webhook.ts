@@ -10,8 +10,8 @@ import { lineUser } from "./users";
 
 export const lineWebhook = (deps: Deps) => {
   const addPhoto = photoIntake(deps);
-  const reply = (replyToken: string, r: string | messagingApi.Message) =>
-    deps.line.replyMessage({ replyToken, messages: [typeof r === "string" ? { type: "text", text: r } : r] });
+  const reply = (replyToken: string, r: string | messagingApi.Message | messagingApi.Message[]) =>
+    deps.line.replyMessage({ replyToken, messages: typeof r === "string" ? [{ type: "text", text: r }] : [r].flat() });
   return new Hono().post("/", async (c) => {
     const body = await c.req.text();
     const signature = c.req.header("x-line-signature");

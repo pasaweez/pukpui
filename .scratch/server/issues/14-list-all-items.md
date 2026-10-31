@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] New Haiku command tool `list_all` (keep `list_expiring` for "what's expiring soon"); questions about how many Items there are use it too
-- [ ] Reply: a count line, then carousels of the reminder-style bubbles (photo, name, date, หมดแล้ว / เตือนพรุ่งนี้), nearest date first; snoozed Items included and marked
-- [ ] More Items than fit in one reply (5 messages × 12 bubbles, minus the count line) end with a text line saying how many more there are
-- [ ] Empty list gets a friendly Thai reply pointing to sending photos
-- [ ] Webhook-seam tests with a fake parser: count + order, overflow line, empty list
+- [x] New Haiku command tool `list_all` (keep `list_expiring` for "what's expiring soon"); questions about how many Items there are use it too (done: tool + SYSTEM prompt; `list_expiring` now only "what's expiring soon")
+- [x] Reply: a count line, then carousels of the reminder-style bubbles (photo, name, date, หมดแล้ว / เตือนพรุ่งนี้), nearest date first; snoozed Items included and marked (done: `reminderBubble` exported from `reminders/tick.ts`, with a snoozed-until line while a snooze is pending; `textCommand` may return several messages)
+- [x] More Items than fit in one reply (5 messages × 12 bubbles, minus the count line) end with a text line saying how many more there are (done: ≤48 Items → count + 4 carousels; more → count + 3 carousels of 12 + `copy.allMore`)
+- [x] Empty list gets a friendly Thai reply pointing to sending photos (done: `copy.nothingYet`)
+- [x] Webhook-seam tests with a fake parser: count + order, overflow line, empty list (done: "list all" in `webhook.test.ts`)
 - [ ] Live chat check (agent-run, per `conventions.md`): type "มีของกี่ชิ้นแล้ว" and "ดูของทั้งหมด"; see the count and the cards

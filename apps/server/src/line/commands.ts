@@ -6,6 +6,9 @@ import { anthropic, HAIKU, logUsage } from "../claude";
 import { copy } from "../copy";
 import { addDays, bangkok, daysBetween, isoDay, thaiDate } from "../dates";
 import { cardAction, postbackData, settingRows, settingsSchema } from "./actions";
+import { photoUrl } from "../photos";
+import { reminderBubble } from "../reminders/tick";
+import { BUBBLES_PER_CAROUSEL, carousels } from "./card";
 import { lineUser } from "./users";
 
 /** One active Item as the parser sees it; the parser answers with indexes into this list. */
@@ -22,6 +25,7 @@ const commandSchema = z.discriminatedUnion("tool", [
     remind_at: settingsSchema.shape.remindAt.unwrap().nullable(),
   }),
   z.object({ tool: z.literal("list_expiring") }),
+  z.object({ tool: z.literal("list_all") }),
   z.object({ tool: z.literal("delete_all_data") }),
   z.object({ tool: z.literal("ask_clarify"), question: z.string() }),
 ]);
@@ -33,18 +37,21 @@ const LIST_DAYS = 7;
 // ponytail: an "all of them" postback holds up to 7 UUIDs (+ a date) in LINE's 300-char data limit; more matches show the first 7.
 const MAX_CHOICES = 7;
 const MAX_LIST = 30;
+// One reply holds 5 messages: the count line, then carousels of 12; past that, 3 carousels and a "more" line.
+const ALL_FITS = 4 * BUBBLES_PER_CAROUSEL;
+const ALL_SHOWN = 3 * BUBBLES_PER_CAROUSEL;
 
 /** Runs a typed message: parse it, execute the one command against the User's Items, reply from templates. */
 export async function textCommand(
   deps: Deps,
   lineUserId: string,
   text: string,
-): Promise<string | messagingApi.Message> {
+): Promise<string | messagingApi.Message | messagingApi.Message[]> {
   const userId = await lineUser(deps, lineUserId);
   const active = await deps.db.item.findMany({
     where: { userId, status: "active" },
     orderBy: [{ reminderDate: { sort: "asc", nulls: "last" } }, { name: "asc" }],
-    select: { id: true, name: true, reminderDate: true },
+    select: { id: true, name: true, reminderDate: true, reminderSource: true, snoozeUntil: true, thumbKey: true },
   });
   const { today } = bangkok(deps.now());
   const cmd = await deps
@@ -71,6 +78,21 @@ export async function textCommand(
       copy.expiringLine(it.name, thaiDate(isoDay(it.reminderDate!)), daysBetween(today, it.reminderDate!)),
     );
     return copy.expiring(lines);
+  }
+
+  if (cmd.tool === "list_all") {
+    if (!active.length) return copy.nothingYet;
+    const shown = active.length > ALL_FITS ? active.slice(0, ALL_SHOWN) : active;
+    return [
+      { type: "text", text: copy.allCount(active.length) },
+      ...carousels(
+        copy.allCount(active.length),
+        shown.map((it) => reminderBubble(it, today, it.thumbKey && photoUrl(deps, it.thumbKey))),
+      ),
+      ...(shown.length < active.length
+        ? [{ type: "text" as const, text: copy.allMore(active.length - shown.length) }]
+        : []),
+    ];
   }
 
   if (cmd.tool === "delete_all_data") {
@@ -160,9 +182,10 @@ const SYSTEM = `You are the command parser of Pukpui, a Thai LINE bot that remem
 - snooze_reminder: the user wants to be reminded about an item later (e.g. "เลื่อนเตือนนม 2 วัน", "เตือนเรื่องชีสพรุ่งนี้"). With no amount, snooze to tomorrow.
 - set_expiry: the user gives or corrects an item's expiry date (e.g. "ขนมปังหมด 12 พ.ย.", "นมหมดอายุ 5/11/69", "แก้วันที่ไข่เป็นสิ้นเดือน"). "หมด" or "หมดอายุ" followed by a date is set_expiry, not consume_item.
 - update_settings: the user changes how many days ahead they are reminded ("เตือนล่วงหน้า 5 วัน" → advance_days 5) or the daily reminder time ("เตือนตอน 7 โมงเช้า" → remind_at "07:00", 24-hour HH:MM with two-digit hours). Use null for a setting they don't mention.
-- list_expiring: the user asks what is expiring soon or what they have (e.g. "มีอะไรใกล้หมดอายุบ้าง").
+- list_expiring: the user asks what is expiring soon (e.g. "มีอะไรใกล้หมดอายุบ้าง").
+- list_all: the user asks to see everything they have, or how many items they have (e.g. "ดูของทั้งหมด", "มีอะไรบ้าง", "มีของกี่ชิ้นแล้ว").
 - delete_all_data: only when the user explicitly asks to delete or erase ALL their data or their account, or to stop using Pukpui for good (e.g. "ลบข้อมูลทั้งหมด", "ลบบัญชี"). Never for one item: "ลบนม" means the milk is gone (consume_item). The server asks them to confirm first.
-- ask_clarify: anything else, or when you can't tell which of the above they want. Write one short, friendly question in Thai as Pukpui (a cute helper who calls itself ปุกปุย and ends sentences with น้า or นะ), saying what Pukpui can do: tell it something is used up, snooze a reminder, set an item's date, change reminder settings, or ask what is expiring soon.
+- ask_clarify: anything else, or when you can't tell which of the above they want. Write one short, friendly question in Thai as Pukpui (a cute helper who calls itself ปุกปุย and ends sentences with น้า or นะ), saying what Pukpui can do: tell it something is used up, snooze a reminder, set an item's date, change reminder settings, ask what is expiring soon, or see everything they have.
 
 For consume_item, snooze_reminder and set_expiry, list the number of every item that could be the one they mean (same or similar food, any brand or size); the server asks them to pick when there are several. Use an empty list when none fits.
 
@@ -219,6 +242,12 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "list_expiring",
     description: "Show the user's items that are due within 7 days.",
+    strict: true,
+    input_schema: { type: "object", additionalProperties: false, properties: {} },
+  },
+  {
+    name: "list_all",
+    description: "Show all of the user's items with a count, nearest date first.",
     strict: true,
     input_schema: { type: "object", additionalProperties: false, properties: {} },
   },

@@ -977,7 +977,13 @@ describe("Typed commands", () => {
     expect(r.replyToken).toBe("text-reply");
     const items = await db.item.findMany({ orderBy: { name: "asc" } });
     const byName = (name: string) => items.find((it) => it.name === name)!;
-    return { t, message: r.messages[0] as unknown, text: (r.messages[0] as { text: string }).text, byName };
+    return {
+      t,
+      messages: r.messages,
+      message: r.messages[0] as unknown,
+      text: (r.messages[0] as { text: string }).text,
+      byName,
+    };
   }
 
   test("the parser gets the text and the active Items, nearest date first", async () => {
@@ -1051,6 +1057,67 @@ describe("Typed commands", () => {
     expect(text).toBe(
       copy.expiring([copy.expiringLine("นมเปรี้ยว", "30 ต.ค. 69", -1), copy.expiringLine("นมสด", "5 พ.ย. 69", 5)]),
     );
+  });
+
+  describe("list all", () => {
+    const listAll: CommandParser = async () => ({ tool: "list_all" });
+
+    test("a count line, then every active Item as reminder bubbles, nearest date first; snoozed ones marked", async () => {
+      const { t, messages, byName } = await typed(listAll, "มีของกี่ชิ้นแล้ว");
+      await db.item.update({
+        where: { id: byName("ชีส").id },
+        data: { snoozeUntil: new Date("2026-11-03T00:00:00Z") },
+      });
+      await send(t.app, { ...textEvent.events[0], source: { type: "user", userId: "U1234abcd" }, replyToken: "all" });
+      expect(messages).toHaveLength(2); // before the snooze: same count and order
+      const r = t.replies.at(-1)!;
+      expect(r.replyToken).toBe("all");
+      expect(r.messages[0]).toEqual({ type: "text", text: copy.allCount(4) });
+      expect(r.messages).toHaveLength(2);
+      const bubbles = (r.messages[1] as unknown as Carousel).contents.contents;
+      expect(bubbles.map((b) => texts(b)[0])).toEqual(["นมเปรี้ยว", "นมสด", "ไข่ไก่", "ชีส"]);
+      expect(texts(bubbles[3]!)).toContain(copy.snoozedTill("3 พ.ย. 69"));
+      expect(texts(bubbles[1]!)).not.toContain(copy.snoozedTill("3 พ.ย. 69"));
+      expect(bubbles[0]!.footer.contents.map((b) => (b.action as { data: string }).data)).toEqual([
+        `a=used&i=${byName("นมเปรี้ยว").id}`,
+        `a=snooze&i=${byName("นมเปรี้ยว").id}`,
+      ]);
+      expect((bubbles[0] as unknown as { hero: { url: string } }).hero.url).toStartWith(
+        "https://pukpui.test/api/photos/",
+      );
+    });
+
+    test("more Items than one reply holds end with how many more", async () => {
+      const t = setup({ parser: listAll });
+      await send(t.app, followEvent("follow", 1));
+      const [user] = await lineUsers();
+      const batch = await db.photoBatch.create({ data: { userId: user!.id, status: "saved" } });
+      await db.item.createMany({
+        data: Array.from({ length: 50 }, (_, i) => ({
+          userId: user!.id,
+          batchId: batch.id,
+          name: `ของ ${String(i).padStart(2, "0")}`,
+          reminderDate: new Date(Date.UTC(2026, 11, 1 + i)),
+          rawText: "",
+          confidence: "high",
+          status: "active",
+        })),
+      });
+      await send(t.app, { ...textEvent.events[0], source: { type: "user", userId: "U1234abcd" }, replyToken: "all" });
+      const r = t.replies.at(-1)!;
+      expect(r.messages).toHaveLength(5);
+      expect(r.messages[0]).toEqual({ type: "text", text: copy.allCount(50) });
+      const carousels = r.messages.slice(1, 4) as unknown as Carousel[];
+      expect(carousels.map((c) => c.contents.contents.length)).toEqual([12, 12, 12]);
+      expect(texts(carousels[0]!.contents.contents[0]!)[0]).toBe("ของ 00");
+      expect(r.messages[4]).toEqual({ type: "text", text: copy.allMore(14) });
+    });
+
+    test("an empty list points to sending photos", async () => {
+      const t = setup({ parser: listAll });
+      await send(t.app, { ...textEvent.events[0], source: { type: "user", userId: "U1234abcd" }, replyToken: "all" });
+      expect(t.replies.at(-1)!.messages).toEqual([{ type: "text", text: copy.nothingYet }]);
+    });
   });
 
   test("an unclear message gets the parser's question; a parser failure gets a gentle reply", async () => {

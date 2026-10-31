@@ -6,9 +6,16 @@ import { postbackData } from "../line/actions";
 import { BUBBLES_PER_CAROUSEL, carousels, hero } from "../line/card";
 import { photoUrl } from "../photos";
 
-type Due = { id: string; name: string; reminderDate: Date | null; reminderSource: string | null };
+type Due = {
+  id: string;
+  name: string;
+  reminderDate: Date | null;
+  reminderSource: string | null;
+  snoozeUntil: Date | null;
+};
 
-function bubble(it: Due, today: Date, photo: string | null): messagingApi.FlexBubble {
+/** An active Item with หมดแล้ว / เตือนพรุ่งนี้: the daily reminder and the typed "show everything" list. */
+export function reminderBubble(it: Due, today: Date, photo: string | null): messagingApi.FlexBubble {
   const iso = it.reminderDate && isoDay(it.reminderDate);
   const source = copy.source[it.reminderSource as keyof typeof copy.source];
   return {
@@ -29,6 +36,17 @@ function bubble(it: Due, today: Date, photo: string | null): messagingApi.FlexBu
                 text: copy.daysLeft(daysBetween(today, it.reminderDate)),
                 size: "xs" as const,
                 color: "#A14A06",
+                wrap: true,
+              },
+            ]
+          : []),
+        ...(it.snoozeUntil && it.snoozeUntil > today
+          ? [
+              {
+                type: "text" as const,
+                text: copy.snoozedTill(thaiDate(isoDay(it.snoozeUntil))),
+                size: "xs" as const,
+                color: "#8A96A3",
                 wrap: true,
               },
             ]
@@ -86,7 +104,7 @@ export async function remindTick(deps: Pick<Deps, "db" | "line" | "now" | "publi
         orderBy: [{ reminderDate: { sort: "asc", nulls: "last" } }, { name: "asc" }],
         // ponytail: one push holds 5 messages, so at most 5 carousels of 12; the rest come tomorrow.
         take: 5 * BUBBLES_PER_CAROUSEL,
-        select: { id: true, name: true, reminderDate: true, reminderSource: true, thumbKey: true },
+        select: { id: true, name: true, reminderDate: true, reminderSource: true, snoozeUntil: true, thumbKey: true },
       });
       const row = await deps.db.reminder
         .create({ data: { userId: p.userId, date: today, itemIds: due.map((it) => it.id) } })
@@ -97,7 +115,7 @@ export async function remindTick(deps: Pick<Deps, "db" | "line" | "now" | "publi
       if (!row || !due.length) continue;
       const messages = carousels(
         copy.reminderAlt(due.length),
-        due.map((it) => bubble(it, today, it.thumbKey && photoUrl(deps, it.thumbKey))),
+        due.map((it) => reminderBubble(it, today, it.thumbKey && photoUrl(deps, it.thumbKey))),
       );
       // A failed push is not retried: the row already exists, and a double push is worse than a missed one.
       const sent = await deps.line.pushMessage({ to, messages });
