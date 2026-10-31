@@ -6,6 +6,7 @@ import type { LabelReader } from "./label-reader/read";
 import type { Estimator } from "./label-reader/shelf-life";
 import type { CommandParser } from "./line/commands";
 import { lineWebhook } from "./line/webhook";
+import { photoRoute } from "./photos";
 import type { Storage } from "./storage";
 
 export type LineClient = Pick<
@@ -24,6 +25,9 @@ export type Deps = {
   db: Db;
   auth: Auth;
   storage: Storage;
+  /** HTTPS origin LINE fetches card photos from (dev: Funnel, prod: tunnel), no trailing slash. */
+  publicUrl: string;
+  photoSecret: string;
   labelReader: LabelReader;
   estimator: Estimator;
   commandParser: CommandParser;
@@ -34,6 +38,7 @@ export const createApp = (deps: Deps) =>
     // Compose health check (not routed through the tunnel).
     .get("/health", (c) => c.text("ok"))
     .on(["GET", "POST"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw))
+    .route("/api/photos", photoRoute(deps))
     .route("/webhook/line", lineWebhook(deps));
 
 export type AppType = ReturnType<typeof createApp>;

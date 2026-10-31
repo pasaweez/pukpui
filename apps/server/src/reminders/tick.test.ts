@@ -22,7 +22,7 @@ async function tick(iso: string) {
       return { sentMessages: [{ id: `msg-${pushes.length}`, quoteToken: "q" }] };
     },
   } as unknown as LineClient;
-  await remindTick({ db, line, now: () => new Date(iso) });
+  await remindTick({ db, line, now: () => new Date(iso), publicUrl: "https://pukpui.test", photoSecret: "s" });
   return pushes;
 }
 

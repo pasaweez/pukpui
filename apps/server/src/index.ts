@@ -30,6 +30,9 @@ const app = createApp({
   },
   db,
   auth: createAuth(db, { secret: env.BETTER_AUTH_SECRET, baseURL: env.BETTER_AUTH_URL }),
+  publicUrl: env.PUBLIC_URL,
+  // Photo URL tokens reuse the auth secret (HMAC domain-separated in photos.ts).
+  photoSecret: env.BETTER_AUTH_SECRET,
   storage: createStorage({
     endpoint: env.S3_ENDPOINT,
     accessKeyId: env.S3_ACCESS_KEY_ID,
@@ -42,7 +45,13 @@ const app = createApp({
 });
 
 // Daily reminders: single instance assumed (conventions.md); the reminders unique key guards restarts.
-setInterval(() => void remindTick({ db, line, now }).catch(console.error), 60_000);
+setInterval(
+  () =>
+    void remindTick({ db, line, now, publicUrl: env.PUBLIC_URL, photoSecret: env.BETTER_AUTH_SECRET }).catch(
+      console.error,
+    ),
+  60_000,
+);
 
 console.log(`pukpui server on :${env.PORT}`);
 export default { port: env.PORT, fetch: app.fetch };
