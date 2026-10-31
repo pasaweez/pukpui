@@ -1,0 +1,159 @@
+{
+  "items": [
+    {
+      "name": "KEWPIE Mayonnaise Japanese Style มายองเนสสูตรญี่ปุ่น คิวพี",
+      "images": [
+        1,
+        2
+      ],
+      "mfg": "2025-12-18",
+      "exp": "2026-10-14",
+      "bbf": null,
+      "shelf_life": null,
+      "reminder_date": "2026-10-14"
+    },
+    {
+      "name": "Imperial Grated Parmesan Style Cheese",
+      "images": [
+        3,
+        4
+      ],
+      "mfg": "2026-05-15",
+      "exp": null,
+      "bbf": "2026-11-11",
+      "shelf_life": null,
+      "reminder_date": "2026-11-11"
+    },
+    {
+      "name": "คนอร์ ซุปก้อนรสหมู",
+      "images": [
+        5,
+        6
+      ],
+      "mfg": null,
+      "exp": null,
+      "bbf": "2027-01-12",
+      "shelf_life": null,
+      "reminder_date": "2027-01-12"
+    },
+    {
+      "name": "McCormick Vanilla Flavor Premium",
+      "images": [
+        7
+      ],
+      "mfg": null,
+      "exp": null,
+      "bbf": null,
+      "shelf_life": null,
+      "reminder_date": null
+    },
+    {
+      "name": "ชาบูน้ำดำ-สุกี้น้ำดำเข้มข้น เพียวฟู้ดส์",
+      "images": [
+        8,
+        9
+      ],
+      "mfg": "2026-07-20",
+      "exp": null,
+      "bbf": "2027-01-16",
+      "shelf_life": null,
+      "reminder_date": "2027-01-16"
+    },
+    {
+      "name": "น้ำจิ้มชาบู รสเผ็ด Haidilao",
+      "images": [
+        10,
+        11
+      ],
+      "mfg": "2026-06-16",
+      "exp": "2027-06-15",
+      "bbf": null,
+      "shelf_life": null,
+      "reminder_date": "2027-06-15"
+    },
+    {
+      "name": "Kikkoman Ponzu Dipping Sauce น้ำจิ้มพอนซึ",
+      "images": [
+        12,
+        13
+      ],
+      "mfg": null,
+      "exp": null,
+      "bbf": "2027-12-24",
+      "shelf_life": null,
+      "reminder_date": "2027-12-24"
+    },
+    {
+      "name": "น้ำมะขามเปียกแท้ ตราชาวสวนไทย",
+      "images": [
+        14,
+        15
+      ],
+      "mfg": "2026-10-25",
+      "exp": "2027-10-25",
+      "bbf": null,
+      "shelf_life": null,
+      "reminder_date": "2027-10-25"
+    },
+    {
+      "name": "HBD Sparkling Cola Lime Flavor",
+      "images": [
+        16,
+        17
+      ],
+      "mfg": null,
+      "exp": null,
+      "bbf": "2027-06-14",
+      "shelf_life": null,
+      "reminder_date": "2027-06-14"
+    },
+    {
+      "name": "Glade Ocean Escape",
+      "images": [
+        18,
+        19
+      ],
+      "mfg": "2025-12-01",
+      "exp": "2027-12-01",
+      "bbf": null,
+      "shelf_life": null,
+      "reminder_date": "2027-12-01"
+    },
+    {
+      "name": "Dr.PONG Magtein Magnesium L-Threonate",
+      "images": [
+        20,
+        21
+      ],
+      "mfg": "2026-06-24",
+      "exp": "2029-06-24",
+      "bbf": null,
+      "shelf_life": null,
+      "reminder_date": "2029-06-24"
+    },
+    {
+      "name": "Off Sweat Antiperspirant Wipes",
+      "images": [
+        22,
+        23
+      ],
+      "mfg": null,
+      "exp": "2028-08-02",
+      "bbf": null,
+      "shelf_life": null,
+      "reminder_date": "2028-08-02"
+    },
+    {
+      "name": "OP-IZE Eye Wash ยาล้างตา",
+      "images": [
+        24,
+        25
+      ],
+      "mfg": "2026-04",
+      "exp": "2031-04",
+      "bbf": null,
+      "shelf_life": null,
+      "reminder_date": "2031-04-30"
+    }
+  ]
+}
