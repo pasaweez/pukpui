@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { Deps } from "../app";
 import { byLineUser } from "../auth";
 import { copy } from "../copy";
+import { cardAction } from "./actions";
 import { photoIntake } from "./photo-batch";
 import { lineUser } from "./users";
 
@@ -29,6 +30,11 @@ export const lineWebhook = (deps: Deps) => {
         await deps.db.profile.updateMany({ where: byLineUser(lineUserId), data: { blockedAt: deps.now() } });
       } else if (event.type === "message" && event.message.type === "image" && event.replyToken && lineUserId) {
         addPhoto(lineUserId, event.replyToken, event.message);
+      } else if (event.type === "postback" && event.replyToken && lineUserId) {
+        await deps.line.replyMessage({
+          replyToken: event.replyToken,
+          messages: [{ type: "text", text: await cardAction(deps, lineUserId, event.postback) }],
+        });
       } else if (event.type === "message" && event.message.type === "text" && event.replyToken) {
         await deps.line.replyMessage({
           replyToken: event.replyToken,

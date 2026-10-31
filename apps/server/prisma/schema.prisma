@@ -91,7 +91,7 @@ model PhotoBatch {
   id        String   @id @default(uuid())
   userId    String   @map("user_id")
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status    String   @default("read") // "read" (card sent) | "saved" (ticket 04)
+  status    String   @default("read") // "read" (card sent) | "saved" (Save all tapped)
   photoKeys String[] @map("photo_keys") // MinIO keys, in image-id order (id = index + 1)
   createdAt DateTime @default(now()) @map("created_at")
   items     Item[]
@@ -122,6 +122,7 @@ model Item {
   flags          String[]
   notes          String[]
   status         String     @default("draft") // draft | active | consumed | removed
+  dateEdited     Boolean    @default(false) @map("date_edited") // date changed on the card before saving (95% metric)
   snoozeUntil    DateTime?  @map("snooze_until") @db.Date
   createdAt      DateTime   @default(now()) @map("created_at")
 

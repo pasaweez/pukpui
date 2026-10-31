@@ -227,8 +227,12 @@ const reading =
 
 type Carousel = {
   type: "flex";
-  contents: { type: "carousel"; contents: { body: { contents: { text: string }[] } }[] };
+  contents: {
+    type: "carousel";
+    contents: { body: { contents: { text: string }[] }; footer: { contents: { action: object }[] } }[];
+  };
 };
+type SaveAll = { type: "flex"; contents: { body: { contents: { action: object }[] } } };
 const texts = (b: Carousel["contents"]["contents"][number]) => b.body.contents.map((c) => c.text);
 const photos = { m1: jpegs[0]!, m2: jpegs[1]!, m3: jpegs[2]! };
 
@@ -258,7 +262,7 @@ describe("Photo Batch", () => {
     const [reply] = t.replies;
     expect(reply!.replyToken).toBe("reply-3");
     const card = reply!.messages[0] as unknown as Carousel;
-    expect(reply!.messages).toHaveLength(1);
+    expect(reply!.messages).toHaveLength(2);
     expect(card.contents.contents.map(texts)).toEqual([
       [copy.cardIndex(1, 2), "นมสด", "หมดอายุ 5 พ.ย. 69"],
       [copy.cardIndex(2, 2), "ชีส", "หมดอายุ 31 ม.ค. 70", copy.note.month_end],
@@ -289,6 +293,27 @@ describe("Photo Batch", () => {
       exp: "2027-01",
       reminderDate: new Date("2027-01-31T00:00:00Z"),
       notes: ["month_end"],
+      dateEdited: false,
+    });
+
+    // Per-Item actions carry the Item id; Save all carries the batch id.
+    const [milk, cheese] = batch.items;
+    expect(card.contents.contents[0]!.footer.contents.map((b) => b.action)).toEqual([
+      {
+        type: "datetimepicker",
+        label: copy.changeDate,
+        data: `a=date&i=${milk!.id}`,
+        mode: "date",
+        initial: "2026-11-05",
+      },
+      { type: "postback", label: copy.remove, data: `a=remove&i=${milk!.id}` },
+    ]);
+    expect(card.contents.contents[1]!.footer.contents[0]!.action).toMatchObject({ initial: "2027-01-31" });
+    expect(card.contents.contents[1]!.footer.contents[1]!.action).toMatchObject({ data: `a=remove&i=${cheese!.id}` });
+    expect((reply!.messages[1] as unknown as SaveAll).contents.body.contents[0]!.action).toEqual({
+      type: "postback",
+      label: copy.saveAll,
+      data: `a=save&b=${batch.id}`,
     });
   });
 
@@ -330,9 +355,9 @@ describe("Photo Batch", () => {
     await t.elapse();
 
     const messages = t.replies[0]!.messages;
-    expect(messages.map((m) => m.type)).toEqual(["flex", "flex", "text"]);
+    expect(messages.map((m) => m.type)).toEqual(["flex", "flex", "flex", "text"]);
     expect((messages as unknown as Carousel[]).slice(0, 2).map((m) => m.contents.contents.length)).toEqual([12, 1]);
-    expect(messages[2]).toEqual({ type: "text", text: copy.closeUp(["ซอส", "เต้าหู้"]) });
+    expect(messages[3]).toEqual({ type: "text", text: copy.closeUp(["ซอส", "เต้าหู้"]) });
     expect(texts((messages[0] as unknown as Carousel).contents.contents[4]!)).toContain(copy.flag.low_confidence);
     expect(texts((messages[1] as unknown as Carousel).contents.contents[0]!)).toEqual([
       copy.cardIndex(13, 13),
@@ -390,5 +415,103 @@ describe("Photo Batch", () => {
     expect(users).toHaveLength(1);
     expect(users[0]!.profile).not.toBeNull();
     expect(await db.item.count({ where: { userId: users[0]!.id } })).toBe(1);
+  });
+});
+
+const postbackEvent = (n: number, data: string, params?: Record<string, string>, userId = "U1234abcd") => ({
+  type: "postback",
+  mode: "active",
+  timestamp: 0,
+  webhookEventId: `pb${n}`,
+  deliveryContext: { isRedelivery: false },
+  source: { type: "user", userId },
+  replyToken: `pb-reply-${n}`,
+  postback: { data, ...(params ? { params } : {}) },
+});
+
+describe("Confirmation card actions", () => {
+  /** A read batch with two drafts (นมสด, ชีส), its card already sent. */
+  async function readBatch() {
+    const t = setup({ reader: reading({ name: "นมสด", exp: "2026-11-05" }, { name: "ชีส", exp: "2027-01-10" }) });
+    await send(t.app, imageEvent(1));
+    await t.elapse();
+    const batch = (await db.photoBatch.findFirst({ include: { items: { orderBy: { name: "desc" } } } }))!;
+    const [milk, cheese] = batch.items;
+    t.replies.length = 0;
+    let n = 0;
+    /** Taps a card button and returns the reply text. */
+    const tap = async (data: string, params?: Record<string, string>, userId?: string) => {
+      await send(t.app, postbackEvent(++n, data, params, userId));
+      const r = t.replies.at(-1)!;
+      expect(r.replyToken).toBe(`pb-reply-${n}`);
+      return (r.messages[0] as { text: string }).text;
+    };
+    const item = (id: string) => db.item.findUniqueOrThrow({ where: { id } });
+    return { t, batch, milk: milk!, cheese: cheese!, tap, item };
+  }
+
+  test("Save all turns the drafts into active Items and saves the batch; tapping it again is a no-op", async () => {
+    const { batch, tap } = await readBatch();
+    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.saved(2));
+    expect(await db.item.findMany({ select: { status: true, dateEdited: true } })).toEqual([
+      { status: "active", dateEdited: false },
+      { status: "active", dateEdited: false },
+    ]);
+    expect((await db.photoBatch.findUniqueOrThrow({ where: { id: batch.id } })).status).toBe("saved");
+
+    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.noop);
+    expect(await db.item.count({ where: { status: "active" } })).toBe(2);
+  });
+
+  test("Remove drops one draft; Save all then saves only the rest; Remove again is a no-op", async () => {
+    const { batch, milk, cheese, tap, item } = await readBatch();
+    expect(await tap(`a=remove&i=${milk.id}`)).toBe(copy.removed("นมสด"));
+    expect((await item(milk.id)).status).toBe("removed");
+    expect(await tap(`a=remove&i=${milk.id}`)).toBe(copy.noop);
+
+    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.saved(1));
+    expect((await item(milk.id)).status).toBe("removed");
+    expect((await item(cheese.id)).status).toBe("active");
+  });
+
+  test("the date picker sets the draft's Reminder Date and records the edit, kept through Save all", async () => {
+    const { batch, milk, cheese, tap, item } = await readBatch();
+    expect(await tap(`a=date&i=${milk.id}`, { date: "2026-11-20" })).toBe(copy.dateChanged("นมสด", "20 พ.ย. 69"));
+    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.saved(2));
+    expect(await item(milk.id)).toMatchObject({
+      status: "active",
+      reminderDate: new Date("2026-11-20T00:00:00Z"),
+      reminderSource: "exp",
+      exp: "2026-11-05",
+      dateEdited: true,
+    });
+    expect(await item(cheese.id)).toMatchObject({ dateEdited: false });
+  });
+
+  test("taps on an old card after saving or removing are harmless no-ops", async () => {
+    const { batch, milk, cheese, tap, item } = await readBatch();
+    await tap(`a=remove&i=${milk.id}`);
+    expect(await tap(`a=date&i=${milk.id}`, { date: "2026-12-01" })).toBe(copy.noop);
+    await tap(`a=save&b=${batch.id}`);
+    expect(await tap(`a=date&i=${cheese.id}`, { date: "2026-12-01" })).toBe(copy.noop);
+    expect(await tap(`a=remove&i=${cheese.id}`)).toBe(copy.noop);
+    expect(await item(cheese.id)).toMatchObject({ status: "active", dateEdited: false });
+    expect(await item(milk.id)).toMatchObject({ status: "removed", dateEdited: false });
+  });
+
+  test("removing every draft, then Save all, says nothing is left to save", async () => {
+    const { batch, milk, cheese, tap } = await readBatch();
+    await tap(`a=remove&i=${milk.id}`);
+    await tap(`a=remove&i=${cheese.id}`);
+    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.nothingToSave);
+    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.noop);
+  });
+
+  test("another LINE user cannot act on someone else's card", async () => {
+    const { batch, milk, tap, item } = await readBatch();
+    expect(await tap(`a=remove&i=${milk.id}`, undefined, "Uother")).toBe(copy.noop);
+    expect(await tap(`a=date&i=${milk.id}`, { date: "2026-12-01" }, "Uother")).toBe(copy.noop);
+    expect(await tap(`a=save&b=${batch.id}`, undefined, "Uother")).toBe(copy.noop);
+    expect(await item(milk.id)).toMatchObject({ status: "draft", dateEdited: false });
   });
 });
