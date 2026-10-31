@@ -1,4 +1,4 @@
-# Dev infra. Credentials match the dev defaults in .env.example.
+# Dev infra. Postgres credentials match the dev defaults in .env.example; MinIO uses the S3_* values from .env.
 services:
   postgres:
     image: postgres:17
@@ -12,5 +12,34 @@ services:
       # Creates pukpui_test for the webhook-seam tests (first start only).
       - ./infra/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
 
+  # Photos (Bun.S3Client). Root credentials come from the S3_* values in the root .env.
+  # MinIO stopped publishing images (minio/minio and quay.io are gone), so use Chainguard's daily rebuild.
+  minio:
+    image: cgr.dev/chainguard/minio
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
+    ports: ["9000:9000", "9001:9001"]
+    volumes:
+      - miniodata:/data
+
+  # One-off: creates the bucket and the 30-day expiry on originals/ (ilm import replaces the rules, so reruns are safe).
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev # -dev has a shell
+    depends_on: [minio]
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET:-photos}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        until mc alias set local http://minio:9000 "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY"; do sleep 1; done &&
+        mc mb -p "local/$$S3_BUCKET" &&
+        echo '{"Rules":[{"ID":"originals-30d","Status":"Enabled","Filter":{"Prefix":"originals/"},"Expiration":{"Days":30}}]}' |
+        mc ilm import "local/$$S3_BUCKET"
+
 volumes:
   pgdata:
+  miniodata:

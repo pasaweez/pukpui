@@ -19,6 +19,8 @@ model User {
   sessions      Session[]
   accounts      Account[]
   profile       Profile?
+  photoBatches  PhotoBatch[]
+  items         Item[]
 
   @@map("user")
 }
@@ -82,4 +84,48 @@ model Profile {
   blockedAt   DateTime? @map("blocked_at")
 
   @@map("profiles")
+}
+
+// One Photo Batch per reply; Items stay drafts on it until saved (ticket 04).
+model PhotoBatch {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    String   @default("read") // "read" (card sent) | "saved" (ticket 04)
+  photoKeys String[] @map("photo_keys") // MinIO keys, in image-id order (id = index + 1)
+  createdAt DateTime @default(now()) @map("created_at")
+  items     Item[]
+
+  @@index([userId])
+  @@map("photo_batches")
+}
+
+model Item {
+  id             String     @id @default(uuid())
+  userId         String     @map("user_id")
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  batchId        String     @map("batch_id")
+  batch          PhotoBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  name           String
+  barcode        String?
+  images         Int[] // image ids within the batch
+  // Label date fields exactly as read (YYYY-MM-DD or YYYY-MM, possibly unparseable), so a corrected Reminder Date can be traced.
+  mfg            String?
+  exp            String?
+  bbf            String?
+  shelfLife      Json?      @map("shelf_life") // { amount, unit }
+  unlabeledDates String[]   @map("unlabeled_dates")
+  reminderDate   DateTime?  @map("reminder_date") @db.Date
+  reminderSource String?    @map("reminder_source")
+  rawText        String     @map("raw_text")
+  confidence     String
+  flags          String[]
+  notes          String[]
+  status         String     @default("draft") // draft | active | consumed | removed
+  snoozeUntil    DateTime?  @map("snooze_until") @db.Date
+  createdAt      DateTime   @default(now()) @map("created_at")
+
+  @@index([userId, status])
+  @@index([batchId])
+  @@map("items")
 }

@@ -1,6 +1,33 @@
+import type { Flag, Item, Note } from "./label-reader/interpret";
+
 // All User-facing Thai text lives here (Pukpui voice).
 export const copy = {
   greeting: "สวัสดีจ้า ปุกปุยเองน้า ⭐\nซื้ออะไรเข้าครัวมา ถ่ายรูปฉลากส่งมาได้เลย ปุกปุยจะจำวันหมดอายุไว้ แล้วมาสะกิดก่อนของเสียน้า",
   // ponytail: placeholder reply until commands and photo intake land.
   placeholder: "ปุกปุยได้ยินแล้วน้า~ ตอนนี้ปุกปุยยังหัดอยู่เลย อีกไม่นานจะช่วยจำวันหมดอายุให้ได้นะ 🐾",
+
+  // Confirmation card
+  cardAlt: (n: number) => `ปุกปุยอ่านฉลากได้ ${n} อย่าง ✨ ช่วยเช็กอีกทีน้า`,
+  cardIndex: (i: number, n: number) => `อย่างที่ ${i} จาก ${n}`,
+  noDate: "ไม่เจอวันหมดอายุบนฉลาก",
+  source: {
+    exp: "หมดอายุ",
+    bbf: "ควรบริโภคก่อน",
+    "mfg+shelf_life": "หมดอายุ (นับจากวันผลิต)",
+    unlabeled: "วันที่บนฉลาก",
+  } satisfies Record<NonNullable<Item["reminder_source"]>, string>,
+  flag: {
+    no_reminder_date: "อ๊ะ ปุกปุยหาวันหมดอายุไม่เจอ",
+    unreadable_date: "มีวันที่ที่ปุกปุยอ่านไม่ออก ช่วยเช็กหน่อยน้า",
+    too_old: "วันที่นี้ผ่านมาเกิน 1 ปีแล้ว ปุกปุยอาจอ่านผิด เช็กอีกทีน้า",
+    too_far: "วันที่นี้ไกลเกิน 3 ปี ปุกปุยอาจอ่านผิด เช็กอีกทีน้า",
+    low_confidence: "ตัวหนังสือไม่ค่อยชัด ปุกปุยไม่แน่ใจ ช่วยเช็กหน่อยน้า",
+    unlabeled_date: "ฉลากไม่ได้บอกว่าเป็นวันอะไร ปุกปุยเดาว่าเป็นวันหมดอายุ",
+  } satisfies Record<Flag, string>,
+  note: {
+    month_end: "ฉลากบอกแค่เดือนกับปี ปุกปุยเลยตั้งเป็นวันสุดท้ายของเดือนให้",
+  } satisfies Record<Note, string>,
+  closeUp: (names: string[]) => `อ๊ะ ${names.join(", ")} ปุกปุยอ่านวันที่ไม่ชัดเลย ถ่ายตรงวันที่ใกล้ๆ ส่งมาอีกทีได้น้า 📸`,
+  noItems: "อ๊ะ ปุกปุยหาฉลากในรูปไม่เจอเลย ลองถ่ายให้เห็นฉลากชัดๆ อีกทีน้า 👀",
+  readFailed: "งือ ปุกปุยอ่านรูปชุดนี้ไม่สำเร็จ ลองส่งมาใหม่อีกทีได้น้า 🥺",
 };
