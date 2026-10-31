@@ -66,7 +66,7 @@ See ADR 0002.
 - Replace `sips` with `sharp` (1024 px long edge, JPEG q85).
 - Drop the spike-only parts: image cache, budget ledger, batch runner.
 - Fixed settings: Sonnet 5.5, effort low, `PROMPT_VERSION` v4.
-- To check: does LINE always deliver JPEG? If not, HEIC needs handling.
+- To check: does LINE always deliver JPEG? If not, HEIC needs handling. Ticket 03: JPEG through the extension; the phone (HEIC) is still unverified, see spec.md.
 
 ## Reminders
 
@@ -100,7 +100,11 @@ Each ticket that changes chat behaviour ends with the agent chatting with the de
   - The extension's DOM is not reachable by selectors: `page.click('text=...')` fails ("button intercepts pointer events") and `querySelectorAll` finds no textarea or file input. Use screenshots plus `page.mouse.click()` at coordinates.
   - The dev OA chat URL is `#/chats/UGICKm3rr6PkF9QqbuDrGHErZvCDrPB_CbXz9ixH-4mw`; check that the URL ends with this id and the header reads "ปุกปุย [DEV]" before sending.
   - Send text: click the "Enter a message" box (bottom of the chat pane), `page.keyboard.insertText(...)`, then `page.keyboard.press("Enter")`; wait about 5 s and screenshot.
-  - Photos: untested. The paperclip icon sits bottom-left of the chat pane; try `page.waitForFileChooser()` before clicking it, then `chooser.setFiles(...)`.
+  - Photos (found in ticket 03): the paperclip (about x 416, y 773 in a 1600-wide viewport) calls `window.showOpenFilePicker({ multiple: true })`, not a file input.
+    - `waitForFileChooser()` does catch the dialog, but `setFiles` fails ("Either nodeId, backendNodeId or objectId must be specified") because no file input element exists.
+    - What works: in `page.evaluate`, replace `window.showOpenFilePicker` with an async function. It returns `{ kind: "file", name, getFile: async () => new File([bytes], name, { type: "image/jpeg" }) }` per photo, with the bytes passed in as base64. Then click the paperclip.
+    - The extension sends the photos as albums: image sets of at most 10.
+    - Resize the JPEG copies first (`sips -Z 1600`) to keep the payload small.
 
 ## Deployment
 
