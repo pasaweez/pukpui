@@ -15,3 +15,25 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Working rules
+
+- **Reuse what exists before adding storage.** Before any new table, file, log or MinIO prefix, read `apps/server/prisma/schema.prisma` and say why a column or query on existing data is not enough. The developer rejected a `case.json` side-store for exactly this.
+- **Phone is the real test.** The developer tests on a phone; the LINE Chrome extension can't send date-picker dates, render quick replies or the loading animation, sends uploads as image sets of ≤10, and can't send HEIC. The in-app camera sends photos one at a time. LINE caches images by URL, so never reuse an image URL for different content.
+- **Ask about friction, not just specs.** When a flow adds a tap or a confirm step, say so and ask before building it.
+- **Copy:** all user-facing Thai lives in `apps/server/src/copy.ts` and follows the README voice section. No emoji anywhere (a test enforces it).
+- **Label-reader prompt changes** bump `PROMPT_VERSION`; new date markers go in the marker lists, not in post-processing.
+
+## Server dev runbook
+
+See `.scratch/server/conventions.md` (Environments, Live chat check). In short:
+
+- Dev server: `bun run dev` on :3000, run detached with `nohup`, log `/tmp/pukpui-dev.log`; `--watch` reloads code, restart only for new env vars or deps.
+- Tailscale Funnel points https://<your-tailnet-host>.ts.net at :3000.
+- LINE OA: touch only the dev OA `@147mgygl` (https://manager.line.biz/account/@147mgygl). The production OA is under the same login; never open it.
+- Checks: `bun run check`, `bun run test` from the repo root.
+
+## Git
+
+- Commit to `main`; never push (the developer pushes).
+- Never commit `.env*` (except `.env.example`), photos, or the developer's untracked files (`cover.*`, `icon*`, `prd.pdf`, `docs/research/`, `promo/`).
