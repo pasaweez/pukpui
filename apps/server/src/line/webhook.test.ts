@@ -12,7 +12,7 @@ import type { LabelReader, RawItem } from "../label-reader/read";
 import { remindTick } from "../reminders/tick";
 import type { Estimator } from "../shelf-life";
 import sharp from "sharp";
-import { writeBarcode } from "zxing-wasm/writer";
+import { prepareZXingModule, writeBarcode } from "zxing-wasm/writer";
 
 // Never read DATABASE_URL here: the root .env (dev DB) may be loaded into the test process.
 const db = createDb("postgres://pukpui:pukpui@localhost:5432/pukpui_test");
@@ -581,6 +581,13 @@ describe("Confirmation card actions", () => {
     expect((await item(cheese.id)).snoozeUntil).toEqual(new Date("2026-11-01T00:00:00Z"));
     expect(await tap(`a=snooze&i=${cheese.id}`)).toBe(copy.noop);
   });
+});
+
+// Like barcode.ts: the bundled .wasm, not jsDelivr (the CDN fetch made these tests time out now and then).
+prepareZXingModule({
+  overrides: {
+    wasmBinary: await Bun.file(Bun.resolveSync("zxing-wasm/writer/zxing_writer.wasm", import.meta.dir)).arrayBuffer(),
+  },
 });
 
 /** A real EAN-13 photo (white padding so zxing sees a quiet zone); `scale` changes the bytes, not the code. */
