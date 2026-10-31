@@ -21,6 +21,7 @@ model User {
   profile       Profile?
   photoBatches  PhotoBatch[]
   items         Item[]
+  barcodes      Barcode[]
 
   @@map("user")
 }
@@ -92,7 +93,8 @@ model PhotoBatch {
   userId    String   @map("user_id")
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   status    String   @default("read") // "read" (card sent) | "saved" (Save all tapped)
-  photoKeys String[] @map("photo_keys") // MinIO keys, in image-id order (id = index + 1)
+  photoKeys   String[] @map("photo_keys") // MinIO keys, in image-id order (id = index + 1)
+  photoHashes String[] @map("photo_hashes") // SHA-256 per photo, same order; exact duplicates are dropped before reading
   createdAt DateTime @default(now()) @map("created_at")
   items     Item[]
 
@@ -107,7 +109,8 @@ model Item {
   batchId        String     @map("batch_id")
   batch          PhotoBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
   name           String
-  barcode        String?
+  barcode        String? // only a value the barcode library found
+  thumbKey       String?    @map("thumb_key") // front thumbnail (thumbs/ prefix), for Items with a barcode
   images         Int[] // image ids within the batch
   // Label date fields exactly as read (YYYY-MM-DD or YYYY-MM, possibly unparseable), so a corrected Reminder Date can be traced.
   mfg            String?
@@ -129,4 +132,17 @@ model Item {
   @@index([userId, status])
   @@index([batchId])
   @@map("items")
+}
+
+// Barcode memory: a repeat purchase reuses the name and front thumbnail saved the first time.
+// Per User (the spec sketches `code` as the key) so a User's thumbnails are never shown to another User and die with them.
+model Barcode {
+  userId   String @map("user_id")
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code     String
+  name     String
+  thumbKey String @map("thumb_key")
+
+  @@id([userId, code])
+  @@map("barcodes")
 }

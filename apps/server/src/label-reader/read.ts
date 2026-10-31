@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import sharp from "sharp";
+import type { BarcodeHint } from "./barcode";
 
 // Copied from spike/label-reader/src/read.ts (prompt v4). Spike-only parts (cache, budget, CLI, batch runner) dropped.
 
@@ -95,8 +96,8 @@ export type RawItem = {
 };
 export type RawOutput = { items: RawItem[] };
 
-/** Photos of one Photo Batch (in order; ids are 1-based) → raw Items. The webhook seam gets a fake. */
-export type LabelReader = (photos: Uint8Array[]) => Promise<RawOutput>;
+/** Photos of one Photo Batch (in order; ids are 1-based) + barcodes the library found → raw Items. The webhook seam gets a fake. */
+export type LabelReader = (photos: Uint8Array[], hints: BarcodeHint[]) => Promise<RawOutput>;
 
 // $ per 1M tokens for Sonnet 5.5 (input, output), checked 2026-10-31. Cache writes 1.25x, reads 0.1x of input.
 const PRICE = [2, 10] as const;
@@ -113,11 +114,10 @@ export const toJpeg = (photo: Uint8Array) =>
     .jpeg({ quality: 85 })
     .toBuffer();
 
-// ponytail: barcode hints arrive with ticket 05; until then the model always sees "none found".
 export function createLabelReader(apiKey: string): LabelReader {
   // Pinned so a shell-level ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN can't redirect the calls.
   const client = new Anthropic({ apiKey, baseURL: "https://api.anthropic.com", authToken: null });
-  return async (photos) => {
+  return async (photos, hints) => {
     const jpegs = await Promise.all(photos.map(toJpeg));
     const content: Anthropic.ContentBlockParam[] = jpegs.flatMap((jpeg, i) => [
       { type: "text" as const, text: `[image ${i + 1}]` },
@@ -126,7 +126,10 @@ export function createLabelReader(apiKey: string): LabelReader {
         source: { type: "base64" as const, media_type: "image/jpeg" as const, data: jpeg.toString("base64") },
       },
     ]);
-    content.push({ type: "text", text: "Barcode hints:\nnone found" });
+    const hintText = hints.length
+      ? hints.map((h) => `image ${h.image}: ${h.value} (${h.format})`).join("\n")
+      : "none found";
+    content.push({ type: "text", text: `Barcode hints:\n${hintText}` });
     const started = performance.now();
     const res = await client.messages.create({
       model: MODEL,

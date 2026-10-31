@@ -25,6 +25,15 @@ export async function cardAction(deps: Deps, lineUserId: string, postback: webho
       where: { batchId, status: "draft" },
       data: { status: "active" },
     });
+    // Barcode memory: the first saved name and front thumbnail win; a repeat purchase already used them.
+    const remember = await deps.db.item.findMany({
+      where: { batchId, status: "active", barcode: { not: null }, thumbKey: { not: null } },
+      select: { userId: true, barcode: true, name: true, thumbKey: true },
+    });
+    await deps.db.barcode.createMany({
+      data: remember.map((it) => ({ userId: it.userId, code: it.barcode!, name: it.name, thumbKey: it.thumbKey! })),
+      skipDuplicates: true,
+    });
     return count ? copy.saved(count) : copy.nothingToSave;
   }
 

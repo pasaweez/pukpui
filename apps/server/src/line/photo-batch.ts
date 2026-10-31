@@ -2,6 +2,7 @@ import { HTTPFetchError, type messagingApi, type webhook } from "@line/bot-sdk";
 import sharp from "sharp";
 import type { Deps } from "../app";
 import { copy } from "../copy";
+import { readBarcodes } from "../label-reader/barcode";
 import { interpret } from "../label-reader/interpret";
 import { confirmationMessages } from "./card";
 import { lineUser } from "./users";
@@ -48,11 +49,32 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
       .showLoadingAnimation({ chatId: lineUserId, loadingSeconds: 60 })
       .catch((e) => console.warn("loading animation failed", e));
     const userId = await lineUser(deps, lineUserId);
-    const bytes = await Promise.all(
+    const all = await Promise.all(
       photos.map(
         async (p) => new Uint8Array(Buffer.concat(await (await deps.line.getMessageContent(p.messageId)).toArray())),
       ),
     );
+    // Exact duplicates (same SHA-256) are dropped before anything is stored or read: repeats within this batch,
+    // and photos already in one of this User's saved batches. An unsaved card's photos may be sent again.
+    const allHashes = all.map((b) => new Bun.CryptoHasher("sha256").update(b).digest("hex"));
+    const saved = await deps.db.photoBatch.findMany({
+      where: { userId, status: "saved", photoHashes: { hasSome: allHashes } },
+      select: { photoHashes: true },
+    });
+    const seen = new Set(saved.flatMap((b) => b.photoHashes));
+    const keep = allHashes.map((h) => !seen.has(h) && !!seen.add(h));
+    const bytes = all.filter((_, i) => keep[i]);
+    const hashes = allHashes.filter((_, i) => keep[i]);
+    console.log(
+      JSON.stringify({
+        event: "photo_batch_dedup",
+        lineUserId,
+        dropped: allHashes.filter((_, i) => !keep[i]).map((h) => h.slice(0, 12)),
+        kept: hashes.map((h) => h.slice(0, 12)),
+      }),
+    );
+    if (!bytes.length) return await send(deps, lineUserId, replyToken, [{ type: "text", text: copy.alreadySaved }]);
+
     // Spec check "does LINE always deliver JPEG?": log what actually arrives.
     const formats = await Promise.all(
       bytes.map((b) =>
@@ -64,17 +86,49 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
           ),
       ),
     );
-    console.log(JSON.stringify({ event: "photo_batch", lineUserId, photos: photos.length, formats }));
+    console.log(JSON.stringify({ event: "photo_batch", lineUserId, photos: bytes.length, formats }));
 
     const batchId = crypto.randomUUID();
     const photoKeys = formats.map((f, i) => `originals/${userId}/${batchId}/${i + 1}.${f === "jpeg" ? "jpg" : f}`);
     await Promise.all(photoKeys.map((key, i) => deps.storage.write(key, bytes[i]!, { type: `image/${formats[i]}` })));
-    await deps.db.photoBatch.create({ data: { id: batchId, userId, photoKeys } });
+    await deps.db.photoBatch.create({ data: { id: batchId, userId, photoKeys, photoHashes: hashes } });
 
-    const items = interpret(await deps.labelReader(bytes), bangkokDate(deps.now())).map((it) => ({
-      ...it,
-      id: crypto.randomUUID(),
-    }));
+    const hints = (await Promise.all(bytes.map((b, i) => readBarcodes(i + 1, b)))).flat();
+    const read = interpret(
+      await deps.labelReader(bytes, hints),
+      bangkokDate(deps.now()),
+      hints.map((h) => h.value),
+    );
+    const known = await deps.db.barcode.findMany({
+      where: { userId, code: { in: read.flatMap((it) => it.barcode ?? []) } },
+    });
+    const items = await Promise.all(
+      read.map(async (it) => {
+        const id = crypto.randomUUID();
+        if (!it.barcode) return { ...it, id, thumbKey: null };
+        const memory = known.find((k) => k.code === it.barcode);
+        if (memory)
+          return {
+            ...it,
+            id,
+            name: memory.name,
+            thumbKey: memory.thumbKey,
+            notes: [...it.notes, "remembered" as const],
+          };
+        // ponytail: the "front" is the Item's first photo with no barcode on it (the back usually carries the barcode).
+        // Written now so Save all needs no storage read; an unsaved card's thumbnail is overwritten next time.
+        const front = bytes[(it.images.find((n) => !hints.some((h) => h.image === n)) ?? it.images[0] ?? 0) - 1];
+        if (!front) return { ...it, id, thumbKey: null };
+        const thumbKey = `thumbs/${userId}/${it.barcode}.jpg`;
+        const thumb = await sharp(front)
+          .rotate()
+          .resize(320, 320, { fit: "inside", withoutEnlargement: true })
+          .jpeg({ quality: 80 })
+          .toBuffer();
+        await deps.storage.write(thumbKey, thumb, { type: "image/jpeg" });
+        return { ...it, id, thumbKey };
+      }),
+    );
     await deps.db.item.createMany({
       data: items.map((it) => ({
         id: it.id,
@@ -82,6 +136,7 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         batchId,
         name: it.name,
         barcode: it.barcode,
+        thumbKey: it.thumbKey,
         images: it.images,
         mfg: it.mfg,
         exp: it.exp,
