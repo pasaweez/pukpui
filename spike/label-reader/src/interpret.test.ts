@@ -19,6 +19,13 @@ test("Reminder Date order: EXP, then BBF, then MFG + Shelf Life, then null", () 
   expect(one({ mfg: "2026-01-01" })).toMatchObject({ reminder_date: null, reminder_source: null });
 });
 
+test("no marked date: latest parseable unlabeled date, always flagged", () => {
+  expect(one({ unlabeled_dates: ["2025-12-18", "2026-10-14", "1446M140926"] }))
+    .toMatchObject({ reminder_date: "2026-10-14", reminder_source: "unlabeled", flags: ["unlabeled_date"] });
+  expect(one({ bbf: "2027-06-14", unlabeled_dates: ["2027-09-01"] })).toMatchObject({ reminder_source: "bbf", flags: [] });
+  expect(one({ unlabeled_dates: ["1446M140926"] }).reminder_date).toBe(null);
+});
+
 test("MFG + Shelf Life in days, months (clamped to month end), years", () => {
   expect(one({ mfg: "2026-10-20", shelf_life: { amount: 30, unit: "day" } }).reminder_date).toBe("2026-11-19");
   expect(one({ mfg: "2026-08-31", shelf_life: { amount: 6, unit: "month" } }).reminder_date).toBe("2027-02-28");

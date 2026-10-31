@@ -9,7 +9,7 @@ import { listPhotos, prepareImage, type PreparedImage } from "./prepare";
 // Pinned so a shell-level ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN (e.g. from an agent harness) can't hijack the spike.
 export const client = () => new Anthropic({ baseURL: "https://api.anthropic.com", authToken: null });
 
-export const PROMPT_VERSION = "v3";
+export const PROMPT_VERSION = "v4"; // v4: same prompt as v3, Interpret falls back to unlabeled dates;
 
 export const SYSTEM = `You read product labels on kitchen items (inside and outside the fridge) from a Photo Batch: photos a Thai user sent at once. Photos are numbered by the "[image N]" marker before each one. Several photos may show the same product (front, back, lid, bottom), in any order.
 

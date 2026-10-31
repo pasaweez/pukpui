@@ -1,9 +1,9 @@
 import type { RawItem, RawOutput, ShelfLife } from "./read";
 
-export type Flag = "no_reminder_date" | "unreadable_date" | "too_old" | "too_far" | "low_confidence";
+export type Flag = "no_reminder_date" | "unreadable_date" | "too_old" | "too_far" | "low_confidence" | "unlabeled_date";
 export type Item = RawItem & {
   reminder_date: string | null;
-  reminder_source: "exp" | "bbf" | "mfg+shelf_life" | null;
+  reminder_source: "exp" | "bbf" | "mfg+shelf_life" | "unlabeled" | null;
   flags: Flag[];
 };
 
@@ -43,6 +43,10 @@ function reminder(it: RawItem): [Date | null, Item["reminder_source"]] {
   // ponytail: month-only MFG counts from day 1 so the Reminder Date is never later than reality.
   const mfg = parse(it.mfg, "first");
   if (mfg && it.shelf_life) return [add(mfg, it.shelf_life), "mfg+shelf_life"];
+  // Last resort: the latest date printed with no marker is usually the expiry (e.g. KEWPIE cap "181225 / 141026").
+  // ponytail: a guess, so it always carries a Flag; lot codes that don't parse are skipped.
+  const unlabeled = it.unlabeled_dates.map((d) => parse(d, "last")).filter((d) => d !== null);
+  if (unlabeled.length) return [new Date(Math.max(...unlabeled.map(Number))), "unlabeled"];
   return [null, null];
 }
 
@@ -59,6 +63,7 @@ export function interpret(raw: RawOutput, today: string, barcodes: string[] = []
     // A date that is present but unparseable could have outranked the one used, so never trust it silently.
     const monthOnly = { exp: "last", bbf: "last", mfg: "first" } as const;
     if ((["exp", "bbf", "mfg"] as const).some((k) => it[k] !== null && !parse(it[k], monthOnly[k]))) flags.push("unreadable_date");
+    if (source === "unlabeled") flags.push("unlabeled_date");
     if (it.confidence === "low") flags.push("low_confidence");
     return {
       ...it,
