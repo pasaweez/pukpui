@@ -1,7 +1,14 @@
 import sharp from "sharp";
-import { readBarcodes as zxing } from "zxing-wasm/reader";
+import { prepareZXingModule, readBarcodes as zxing } from "zxing-wasm/reader";
 
 // Adapted from spike/label-reader/src/barcode.ts: the library reads barcodes, never the AI.
+
+// zxing-wasm fetches its .wasm from jsDelivr by default; load the bundled copy instead (offline-safe in the container).
+prepareZXingModule({
+  overrides: {
+    wasmBinary: await Bun.file(Bun.resolveSync("zxing-wasm/reader/zxing_reader.wasm", import.meta.dir)).arrayBuffer(),
+  },
+});
 
 export type BarcodeHint = { image: number; value: string; format: string };
 

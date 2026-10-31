@@ -1,0 +1,75 @@
+# Home-machine stack (ADR 0001): cloudflared is the only ingress, no published ports.
+#   docker compose -f compose.prod.yaml --env-file .env.production up -d --build
+# --env-file feeds the ${...} values below; env_file passes the same file into the server.
+# Own project name, so it never touches the dev stack (compose.yaml) or its volumes.
+name: pukpui-prod
+
+services:
+  server:
+    build: { context: ., dockerfile: apps/server/Dockerfile }
+    restart: unless-stopped
+    init: true # bun as PID 1 ignores SIGTERM; tini forwards it so `stop` is clean.
+    env_file: ${ENV_FILE:-.env.production}
+    environment:
+      # In-network hosts win over whatever the env file says.
+      DATABASE_URL: postgres://pukpui:${POSTGRES_PASSWORD:-pukpui}@postgres:5432/pukpui
+      S3_ENDPOINT: http://minio:9000
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://localhost:3000/health'); process.exit(r.ok ? 0 : 1)"]
+      interval: 30s
+      start_period: 30s
+      start_interval: 2s
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pukpui
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pukpui}
+      POSTGRES_DB: pukpui
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pukpui"]
+      interval: 5s
+
+  minio:
+    image: cgr.dev/chainguard/minio
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
+    volumes: [miniodata:/data]
+
+  # Same one-off as in compose.yaml: bucket plus the 30-day expiry on originals/.
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    depends_on: [minio]
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET:-photos}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        until mc alias set local http://minio:9000 "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY"; do sleep 1; done &&
+        mc mb -p "local/$$S3_BUCKET" &&
+        echo '{"Rules":[{"ID":"originals-30d","Status":"Enabled","Filter":{"Prefix":"originals/"},"Expiration":{"Days":30}}]}' |
+        mc ilm import "local/$$S3_BUCKET"
+
+  cloudflared:
+    image: cloudflare/cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    volumes: [./infra/cloudflared.yml:/etc/cloudflared/config.yml:ro]
+    depends_on:
+      server: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  miniodata:
