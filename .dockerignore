@@ -1,0 +1,12 @@
+**/node_modules
+**/prisma/generated
+.env
+.env.*
+.git
+.scratch
+docs
+spike
+*.png
+*.svg
+*.pdf
+*.html

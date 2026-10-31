@@ -169,6 +169,11 @@ const lineUsers = () =>
     where: { accounts: { some: { providerId: "line" } } },
   });
 
+test("GET /health answers ok (Compose health check)", async () => {
+  const res = await setup().app.request("/health");
+  expect(res.status).toBe(200);
+});
+
 describe("follow / unfollow", () => {
   test("follow creates a User with a LINE account and a default profile, and greets", async () => {
     const { app, replies } = setup();

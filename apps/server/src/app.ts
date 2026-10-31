@@ -31,6 +31,8 @@ export type Deps = {
 
 export const createApp = (deps: Deps) =>
   new Hono()
+    // Compose health check (not routed through the tunnel).
+    .get("/health", (c) => c.text("ok"))
     .on(["GET", "POST"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw))
     .route("/webhook/line", lineWebhook(deps));
 

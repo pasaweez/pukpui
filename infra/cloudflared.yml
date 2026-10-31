@@ -1,0 +1,7 @@
+# Tunnel ingress (ADR 0001): one origin, path routing. The tunnel token comes from TUNNEL_TOKEN.
+# Applies to a locally managed tunnel; a tunnel created in the Cloudflare dashboard uses the dashboard's routes instead.
+ingress:
+  - path: ^/(webhook/line$|api/)
+    service: http://server:3000
+  # /liff/* goes to the liff container once it exists.
+  - service: http_status:404
