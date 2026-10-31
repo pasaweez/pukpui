@@ -61,13 +61,14 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
       ),
     );
     // Exact duplicates (same SHA-256) are dropped before anything is stored or read: repeats within this batch,
-    // and photos already in one of this User's saved batches. An unsaved card's photos may be sent again.
+    // and photos of an Item still on the User's list (active). Photos of an unsaved card, or of an Item that was
+    // removed or used up, may be sent again.
     const allHashes = all.map((b) => new Bun.CryptoHasher("sha256").update(b).digest("hex"));
     const saved = await deps.db.photoBatch.findMany({
       where: { userId, status: "saved", photoHashes: { hasSome: allHashes } },
-      select: { photoHashes: true },
+      select: { photoHashes: true, items: { where: { status: "active" }, select: { images: true } } },
     });
-    const seen = new Set(saved.flatMap((b) => b.photoHashes));
+    const seen = new Set(saved.flatMap((b) => b.items.flatMap((it) => it.images.map((n) => b.photoHashes[n - 1]!))));
     const keep = allHashes.map((h) => !seen.has(h) && !!seen.add(h));
     const bytes = all.filter((_, i) => keep[i]);
     const hashes = allHashes.filter((_, i) => keep[i]);

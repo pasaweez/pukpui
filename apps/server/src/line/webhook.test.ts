@@ -623,7 +623,7 @@ describe("Duplicate photos", () => {
   });
 
   test("photos already saved in an earlier batch are skipped; an all-saved batch is not read again", async () => {
-    const t = setup({ photos, reader: reading({ name: "นมสด", exp: "2026-11-05" }) });
+    const t = setup({ photos, reader: reading({ name: "นมสด", images: [1, 2], exp: "2026-11-05" }) });
     const sendPhotos = async (...ns: number[]) => {
       for (const n of ns) await send(t.app, imageEvent(n));
       await t.elapse();
@@ -642,6 +642,20 @@ describe("Duplicate photos", () => {
     await sendPhotos(1, 3);
     expect(t.read.at(-1)).toEqual([jpegs[2]]);
     expect(await db.photoBatch.count()).toBe(3);
+  });
+
+  test("photos of a removed or used-up Item can be sent again and are read again", async () => {
+    const t = setup({ photos, reader: reading({ name: "ซอส", images: [1, 2], bbf: "2027-07-14" }) });
+    await send(t.app, imageEvent(1), imageEvent(2));
+    await t.elapse();
+    const batch = (await db.photoBatch.findFirst())!;
+    await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
+    await db.item.updateMany({ data: { status: "consumed" } });
+
+    await send(t.app, imageEvent(1), imageEvent(2));
+    await t.elapse();
+    expect(t.read).toHaveLength(2);
+    expect(t.read.at(-1)).toEqual([jpegs[0], jpegs[1]]);
   });
 });
 
