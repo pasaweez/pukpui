@@ -130,10 +130,14 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
             thumbKey: memory.thumbKey,
             notes: [...it.notes, "remembered" as const],
           };
-        // ponytail: the "front" is the Item's first photo with no barcode on it (the back usually carries the barcode).
         // Written now so Save all needs no storage read; an unsaved barcode card's thumbnail is overwritten next time.
         // ponytail: a never-saved draft's per-Item thumbnail stays in thumbs/ until delete-all (not under the 30-day rule).
-        const front = bytes[(it.images.find((n) => !hints.some((h) => h.image === n)) ?? it.images[0] ?? 0) - 1];
+        // The reader picks the front photo; fallback: the first photo without a barcode.
+        const frontId =
+          it.front_image != null && it.images.includes(it.front_image)
+            ? it.front_image
+            : (it.images.find((n) => !hints.some((h) => h.image === n)) ?? it.images[0] ?? 0);
+        const front = bytes[frontId - 1];
         if (!front) return { ...it, id, thumbKey: null };
         const thumbKey = `thumbs/${userId}/${it.barcode ?? id}.jpg`;
         const thumb = await sharp(front)

@@ -693,6 +693,16 @@ describe("Item photos", () => {
   type Hero = { hero?: { type: string; url: string; size: string; aspectRatio: string; aspectMode: string } };
   const heroPath = (b: object) => new URL((b as Hero).hero!.url).pathname;
 
+  test("the reader's front_image is the thumbnail even when the date photo was sent first", async () => {
+    const t = setup({ photos, reader: reading({ name: "ซอส", images: [2, 3], front_image: 3, bbf: "2027-07-14" }) });
+    await send(t.app, imageEvent(1), imageEvent(2), imageEvent(3));
+    await t.elapse();
+    const [sauce] = (t.replies[0]!.messages[0] as unknown as Carousel).contents.contents;
+    const res = await t.app.request(heroPath(sauce!));
+    const { dominant } = await sharp(Buffer.from(await res.arrayBuffer())).stats();
+    expect(dominant.b).toBeGreaterThan(200); // image 3 (blue), not image 2
+  });
+
   test("each bubble shows its Item's front photo, served by the server; a tampered or unknown token gets 404", async () => {
     const t = setup({
       photos,

@@ -25,6 +25,7 @@ For each item:
 - shelf_life: a keeping period counted from MFG, e.g. "อายุ 12 เดือน", "best within 6 months of manufacture". Otherwise null.
 - unlabeled_dates: dates printed without any marker, in the same format. Never guess their type.
 - raw_text: the date-related text exactly as printed, across all of the item's images, e.g. "MFG 12/03/24 EXP 12/03/26".
+- front_image: the image id from "images" that best shows the product's front (brand, name, packaging art) for a thumbnail, not the date or barcode panel; null if none does.
 - barcode: one value from the barcode hints for this item's images, or null. Never read barcode digits yourself.
 - confidence: "low" if any date is blurry, cut off, ambiguous in day/month order, or its type is unclear; "medium" if mostly sure; "high" if every date is crisp and unambiguous.
 
@@ -45,6 +46,7 @@ export const SCHEMA = {
         required: [
           "name",
           "images",
+          "front_image",
           "barcode",
           "mfg",
           "exp",
@@ -57,6 +59,7 @@ export const SCHEMA = {
         properties: {
           name: { type: "string" },
           images: { type: "array", items: { type: "integer" } },
+          front_image: { type: ["integer", "null"] },
           barcode: { type: ["string", "null"] },
           mfg: DATE,
           exp: DATE,
@@ -85,6 +88,7 @@ export type ShelfLife = { amount: number; unit: "day" | "month" | "year" };
 export type RawItem = {
   name: string;
   images: number[];
+  front_image?: number | null; // optional so older fakes and outputs still type-check
   barcode: string | null;
   mfg: string | null;
   exp: string | null;
