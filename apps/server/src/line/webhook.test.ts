@@ -6,8 +6,10 @@ import { createApp, type LineClient } from "../app";
 import { createAuth } from "../auth";
 import { copy } from "../copy";
 import { createDb } from "../db";
+import type { BarcodeHint } from "../label-reader/barcode";
 import type { LabelReader, RawItem } from "../label-reader/read";
 import sharp from "sharp";
+import { writeBarcode } from "zxing-wasm/writer";
 
 // Never read DATABASE_URL here: the root .env (dev DB) may be loaded into the test process.
 const db = createDb("postgres://pukpui:pukpui@localhost:5432/pukpui_test");
@@ -42,6 +44,7 @@ function setup(o: { reader?: LabelReader; replyError?: Error; photos?: Record<st
   const loading: string[] = [];
   const stored = new Map<string, unknown>();
   const read: Uint8Array[][] = [];
+  const hints: BarcodeHint[][] = [];
   const timers: { fn: () => Promise<void>; ms: number; cancelled: boolean }[] = [];
   const line: LineClient = {
     replyMessage: async (req) => {
@@ -76,16 +79,17 @@ function setup(o: { reader?: LabelReader; replyError?: Error; photos?: Record<st
         return 0;
       },
     },
-    labelReader: async (photos) => {
+    labelReader: async (photos, h) => {
       read.push(photos);
-      return (o.reader ?? (async () => ({ items: [] })))(photos);
+      hints.push(h);
+      return (o.reader ?? (async () => ({ items: [] })))(photos, h);
     },
   });
   /** Fires every pending (not cancelled) timer, as if time passed. */
   const elapse = async () => {
     for (const t of timers.splice(0)) if (!t.cancelled) await t.fn();
   };
-  return { app, replies, pushes, loading, stored, read, timers, elapse };
+  return { app, replies, pushes, loading, stored, read, hints, timers, elapse };
 }
 
 const followEvent = (type: "follow" | "unfollow", n: number) => ({
@@ -513,5 +517,94 @@ describe("Confirmation card actions", () => {
     expect(await tap(`a=date&i=${milk.id}`, { date: "2026-12-01" }, "Uother")).toBe(copy.noop);
     expect(await tap(`a=save&b=${batch.id}`, undefined, "Uother")).toBe(copy.noop);
     expect(await item(milk.id)).toMatchObject({ status: "draft", dateEdited: false });
+  });
+});
+
+/** A real EAN-13 photo (white padding so zxing sees a quiet zone); `scale` changes the bytes, not the code. */
+const barcodePhoto = async (code: string, scale: number) =>
+  new Uint8Array(
+    await sharp(Buffer.from(await (await writeBarcode(code, { format: "EAN13", scale })).image!.arrayBuffer()))
+      .extend({ top: 40, bottom: 40, left: 40, right: 40, background: "#fff" })
+      .flatten({ background: "#fff" })
+      .jpeg()
+      .toBuffer(),
+  );
+
+describe("Duplicate photos", () => {
+  test("exact duplicates in a Photo Batch are dropped before reading and storing", async () => {
+    const t = setup({ photos: { m1: jpegs[0]!, m2: jpegs[0]!, m3: jpegs[1]! }, reader: reading({ name: "a" }) });
+    await send(t.app, imageEvent(1), imageEvent(2), imageEvent(3));
+    await t.elapse();
+    expect(t.read).toEqual([[jpegs[0], jpegs[1]]]);
+    const batch = (await db.photoBatch.findFirst())!;
+    expect(batch.photoKeys).toHaveLength(2);
+    expect(t.stored.size).toBe(2);
+    expect(t.replies[0]!.replyToken).toBe("reply-3");
+  });
+
+  test("photos already saved in an earlier batch are skipped; an all-saved batch is not read again", async () => {
+    const t = setup({ photos, reader: reading({ name: "นมสด", exp: "2026-11-05" }) });
+    const sendPhotos = async (...ns: number[]) => {
+      for (const n of ns) await send(t.app, imageEvent(n));
+      await t.elapse();
+    };
+    await sendPhotos(1, 2);
+    // An unsaved card's photos can be sent again and are read again.
+    await sendPhotos(1, 2);
+    expect(t.read).toHaveLength(2);
+    const batch = (await db.photoBatch.findFirst({ orderBy: { createdAt: "desc" } }))!;
+    await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
+
+    await sendPhotos(2, 1);
+    expect(t.read).toHaveLength(2);
+    expect(t.replies.at(-1)!.messages).toEqual([{ type: "text", text: copy.alreadySaved }]);
+
+    await sendPhotos(1, 3);
+    expect(t.read.at(-1)).toEqual([jpegs[2]]);
+    expect(await db.photoBatch.count()).toBe(3);
+  });
+});
+
+describe("Barcode memory", () => {
+  const code = "8859542702970";
+
+  test("a saved Item's barcode remembers its name and front thumbnail; a later back photo alone reuses them", async () => {
+    const t = setup({
+      photos: { m1: jpegs[0]!, m2: await barcodePhoto(code, 2) },
+      reader: reading({ name: "น้ำมันปลา Dr.PONG", images: [1, 2], barcode: code, exp: "2027-11-01" }),
+    });
+    await send(t.app, imageEvent(1), imageEvent(2));
+    await t.elapse();
+    expect(t.hints).toEqual([[{ image: 2, value: code, format: "EAN13" }]]);
+
+    const [user] = await lineUsers();
+    const thumbKey = `thumbs/${user!.id}/${code}.jpg`;
+    const first = (await db.photoBatch.findFirst({ include: { items: true } }))!;
+    expect(first.items[0]).toMatchObject({ barcode: code, thumbKey });
+    // The thumbnail is the front (the photo without the barcode), shrunk.
+    const { dominant } = await sharp(t.stored.get(thumbKey) as Uint8Array).stats();
+    expect(dominant.r).toBeGreaterThan(200); // jpegs[0] is red
+    expect(await db.barcode.count()).toBe(0); // remembered only on save
+
+    await send(t.app, postbackEvent(1, `a=save&b=${first.id}`));
+    expect(await db.barcode.findMany()).toEqual([{ userId: user!.id, code, name: "น้ำมันปลา Dr.PONG", thumbKey }]);
+
+    // Repeat purchase: only the back is photographed; the reader names it from the back label.
+    const t2 = setup({
+      photos: { m3: await barcodePhoto(code, 3) },
+      reader: reading({ name: "Fish oil 1000 mg", images: [1], barcode: code, exp: "2028-01-15" }),
+    });
+    await send(t2.app, imageEvent(3));
+    await t2.elapse();
+    const card = t2.replies[0]!.messages[0] as unknown as Carousel;
+    expect(texts(card.contents.contents[0]!)).toEqual([
+      copy.cardIndex(1, 1),
+      "น้ำมันปลา Dr.PONG",
+      "หมดอายุ 15 ม.ค. 71",
+      copy.note.remembered,
+    ]);
+    const repeat = await db.item.findFirstOrThrow({ where: { status: "draft" } });
+    expect(repeat).toMatchObject({ name: "น้ำมันปลา Dr.PONG", barcode: code, thumbKey, notes: ["remembered"] });
+    expect(t2.stored.has(thumbKey)).toBe(false); // the remembered front is reused, not replaced by the back
   });
 });
