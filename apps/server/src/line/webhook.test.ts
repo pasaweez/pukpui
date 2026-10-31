@@ -807,6 +807,44 @@ describe("Item photos", () => {
     expect(dominant.b).toBeGreaterThan(200); // image 3 (blue), not image 2
   });
 
+  test("the date photo is an inset in the hero's bottom-right; tapping it opens the date photo", async () => {
+    const t = setup({ photos, reader: reading({ name: "ซอส", images: [1, 2], front_image: 2, date_image: 1 }) });
+    await send(t.app, imageEvent(1), imageEvent(2));
+    await t.elapse();
+    const [sauce] = (t.replies[0]!.messages[0] as unknown as Carousel).contents.contents;
+    type Box = { type: string; contents: (Box & { url?: string })[]; action?: { type: string; uri: string } };
+    const box = (sauce as unknown as { hero: Box }).hero;
+    expect(box).toMatchObject({ type: "box", contents: [{ type: "image" }, { type: "box", position: "absolute" }] });
+    const [front, inset] = box.contents;
+    const dominant = async (url: string) => {
+      const res = await t.app.request(new URL(url).pathname);
+      expect(res.status).toBe(200);
+      return (await sharp(Buffer.from(await res.arrayBuffer())).stats()).dominant;
+    };
+    expect((await dominant(front!.url!)).g).toBeGreaterThan(200); // image 2 (green) is the front
+    expect(inset!.action!.type).toBe("uri");
+    expect(inset!.contents[0]!.url).toBe(inset!.action!.uri);
+    expect((await dominant(inset!.action!.uri)).r).toBeGreaterThan(200); // image 1 (red) is the date photo
+    const item = await db.item.findFirstOrThrow();
+    expect(item.dateThumbKey).toBe(`thumbs/${item.userId}/${item.id}-date.jpg`);
+  });
+
+  test("no inset when the date photo is the front photo or there is none", async () => {
+    const t = setup({
+      photos,
+      reader: reading(
+        { name: "นม", images: [1], front_image: 1, date_image: 1 },
+        { name: "ชีส", images: [2], front_image: 2, date_image: null },
+        { name: "ไข่", images: [3], date_image: 3 }, // front falls back to image 3 too
+      ),
+    });
+    await send(t.app, imageEvent(1), imageEvent(2), imageEvent(3));
+    await t.elapse();
+    const bubbles = (t.replies[0]!.messages[0] as unknown as Carousel).contents.contents;
+    expect(bubbles.map((b) => (b as Hero).hero!.type)).toEqual(["image", "image", "image"]);
+    expect((await db.item.findMany()).map((it) => it.dateThumbKey)).toEqual([null, null, null]);
+  });
+
   test("each bubble shows its Item's front photo, served by the server; a tampered or unknown token gets 404", async () => {
     const t = setup({
       photos,

@@ -112,6 +112,7 @@ model Item {
   name           String
   barcode        String? // only a value the barcode library found
   thumbKey       String?    @map("thumb_key") // front thumbnail (thumbs/ prefix), shown on cards
+  dateThumbKey   String?    @map("date_thumb_key") // date-photo thumbnail, the confirmation card's inset; null when it is the front photo
   images         Int[] // image ids within the batch
   // Label date fields exactly as read (YYYY-MM-DD or YYYY-MM, possibly unparseable), so a corrected Reminder Date can be traced.
   mfg            String?

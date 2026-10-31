@@ -153,9 +153,27 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
     const known = await deps.db.barcode.findMany({
       where: { userId, code: { in: read.flatMap((it) => it.barcode ?? []) } },
     });
+    const thumb = async (key: string, photo: Uint8Array) => {
+      const jpeg = await sharp(photo)
+        .rotate()
+        .resize(1024, 1024, { fit: "inside", withoutEnlargement: true }) // LINE Flex image max; 400 px looked blurry full-width
+        .jpeg({ quality: 85 })
+        .toBuffer();
+      await deps.storage.write(key, jpeg, { type: "image/jpeg" });
+      return key;
+    };
     const items = await Promise.all(
       read.map(async (it) => {
         const id = crypto.randomUUID();
+        // The reader picks the front photo; fallback: the first photo without a barcode.
+        const frontId =
+          it.front_image != null && it.images.includes(it.front_image)
+            ? it.front_image
+            : (it.images.find((n) => !hints.some((h) => h.image === n)) ?? it.images[0] ?? 0);
+        // The date photo becomes the card's inset (also for a remembered barcode: its date is new), unless it is the front.
+        const dateId = it.date_image != null && it.images.includes(it.date_image) ? it.date_image : 0;
+        const datePhoto = dateId !== frontId ? bytes[dateId - 1] : undefined;
+        const dateThumbKey = datePhoto ? await thumb(`thumbs/${userId}/${id}-date.jpg`, datePhoto) : null;
         const memory = it.barcode && known.find((k) => k.code === it.barcode);
         if (memory)
           return {
@@ -163,26 +181,14 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
             id,
             name: memory.name,
             thumbKey: memory.thumbKey,
+            dateThumbKey,
             notes: [...it.notes, "remembered" as const],
           };
         // Written now so Save all needs no storage read. Keyed per Item, never overwritten: LINE caches a hero by URL,
         // so a merged card reusing an earlier card's key would show the earlier photo. Barcode memory keeps the saved key.
         // ponytail: a never-saved draft's per-Item thumbnail stays in thumbs/ until delete-all (not under the 30-day rule).
-        // The reader picks the front photo; fallback: the first photo without a barcode.
-        const frontId =
-          it.front_image != null && it.images.includes(it.front_image)
-            ? it.front_image
-            : (it.images.find((n) => !hints.some((h) => h.image === n)) ?? it.images[0] ?? 0);
         const front = bytes[frontId - 1];
-        if (!front) return { ...it, id, thumbKey: null };
-        const thumbKey = `thumbs/${userId}/${id}.jpg`;
-        const thumb = await sharp(front)
-          .rotate()
-          .resize(1024, 1024, { fit: "inside", withoutEnlargement: true }) // LINE Flex image max; 400 px looked blurry full-width
-          .jpeg({ quality: 85 })
-          .toBuffer();
-        await deps.storage.write(thumbKey, thumb, { type: "image/jpeg" });
-        return { ...it, id, thumbKey };
+        return { ...it, id, dateThumbKey, thumbKey: front ? await thumb(`thumbs/${userId}/${id}.jpg`, front) : null };
       }),
     );
     await deps.db.item.createMany({
@@ -193,6 +199,7 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         name: it.name,
         barcode: it.barcode,
         thumbKey: it.thumbKey,
+        dateThumbKey: it.dateThumbKey,
         images: it.images,
         mfg: it.mfg,
         exp: it.exp,
@@ -209,7 +216,11 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
     });
     const card = confirmationMessages(
       batchId,
-      items.map((it) => ({ ...it, photo: it.thumbKey && photoUrl(deps, it.thumbKey) })),
+      items.map((it) => ({
+        ...it,
+        photo: it.thumbKey && photoUrl(deps, it.thumbKey),
+        datePhoto: it.dateThumbKey && photoUrl(deps, it.dateThumbKey),
+      })),
     );
     await send(deps, lineUserId, replyToken, merged ? [{ type: "text", text: copy.cardUpdated }, ...card] : card);
   } catch (e) {
