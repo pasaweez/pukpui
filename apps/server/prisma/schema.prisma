@@ -125,6 +125,8 @@ model Item {
   rawText        String     @map("raw_text")
   confidence     String
   flags          String[]
+  readFlags      String[]   @default([]) @map("read_flags") // Flags at read time, never changed afterwards (review log, ticket 18)
+  promptVersion  String?    @map("prompt_version") // label-reader prompt that read it
   notes          String[]
   status         String     @default("draft") // active | consumed | removed; draft only on old unsaved cards (pre-ticket 17)
   dateEdited     Boolean    @default(false) @map("date_edited") // the User set the date (card picker or typed command; 95% metric)

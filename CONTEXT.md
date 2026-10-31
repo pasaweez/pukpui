@@ -36,7 +36,7 @@ An Item whose Reminder Date is wrong but carries no Flag, so the user is likely 
 _Avoid_: false negative
 
 **Review Case (เคสให้ทบทวน)**:
-The photos and raw reading of the Items in a Photo Batch whose date was missed (Flag `no_reminder_date` or `unlabeled_date`), kept for the Operator to turn into spike fixtures for tuning the label-reader prompt. A date the user later sets on such an Item is its expected Reminder Date.
+An Item whose date was missed at read time (Flag `no_reminder_date` or `unlabeled_date`, kept in its read Flags) plus its photos, kept for the Operator to turn into spike fixtures for tuning the label-reader prompt. A date the user later sets on such an Item is its expected Reminder Date.
 
 ### Label dates
 
