@@ -1,6 +1,7 @@
 import type { LineBotClient } from "@line/bot-sdk";
 import { Hono } from "hono";
 import type { Auth } from "./auth";
+import type { CommandParser } from "./commands";
 import type { Db } from "./db";
 import type { LabelReader } from "./label-reader/read";
 import type { Estimator } from "./shelf-life";
@@ -25,6 +26,7 @@ export type Deps = {
   storage: Storage;
   labelReader: LabelReader;
   estimator: Estimator;
+  commandParser: CommandParser;
 };
 
 export const createApp = (deps: Deps) =>

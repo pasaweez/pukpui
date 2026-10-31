@@ -3,8 +3,16 @@ import type { Flag, Item, Note } from "./label-reader/interpret";
 // All User-facing Thai text lives here (Pukpui voice).
 export const copy = {
   greeting: "สวัสดีจ้า ปุกปุยเองน้า ⭐\nซื้ออะไรเข้าครัวมา ถ่ายรูปฉลากส่งมาได้เลย ปุกปุยจะจำวันหมดอายุไว้ แล้วมาสะกิดก่อนของเสียน้า",
-  // ponytail: placeholder reply until commands and photo intake land.
-  placeholder: "ปุกปุยได้ยินแล้วน้า~ ตอนนี้ปุกปุยยังหัดอยู่เลย อีกไม่นานจะช่วยจำวันหมดอายุให้ได้นะ 🐾",
+
+  // Typed commands
+  notUnderstood: 'งือ ปุกปุยยังไม่เข้าใจเลย 🥺 บอกได้นะว่าอะไรหมดแล้ว เช่น "นมหมดแล้ว" หรือถามว่า "มีอะไรใกล้หมดอายุบ้าง" ก็ได้น้า',
+  noMatch: (name: string) => `อืม ปุกปุยหา ${name} ในรายการไม่เจอเลยน้า 🤔`,
+  whichOne: (name: string) => `มี ${name} หลายอันเลย อันไหนหมดแล้วน้า? 👇`,
+  allOfThem: "หมดทุกอันเลย",
+  nothingExpiring: "ช่วง 7 วันนี้ยังไม่มีอะไรใกล้ถึงวันเลยน้า สบายใจได้ 😊",
+  expiring: (lines: string[]) => `ของที่ใกล้ถึงวันใน 7 วันนี้ 📋\n${lines.join("\n")}`,
+  expiringLine: (name: string, date: string, days: number) =>
+    `• ${name} (${date}) ${days > 0 ? `อีก ${days} วัน` : days === 0 ? "วันนี้" : `เลยมา ${-days} วันแล้ว`}`,
 
   // Confirmation card
   cardAlt: (n: number) => `ปุกปุยอ่านฉลากได้ ${n} อย่าง ✨ ช่วยเช็กอีกทีน้า`,

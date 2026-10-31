@@ -1,6 +1,7 @@
 import { LineBotClient } from "@line/bot-sdk";
 import { createApp } from "./app";
 import { createAuth } from "./auth";
+import { createCommandParser } from "./commands";
 import { createDb } from "./db";
 import { parseEnv } from "./env";
 import { createLabelReader } from "./label-reader/read";
@@ -37,6 +38,7 @@ const app = createApp({
   }),
   labelReader: createLabelReader(env.ANTHROPIC_API_KEY),
   estimator: createEstimator(env.ANTHROPIC_API_KEY),
+  commandParser: createCommandParser(env.ANTHROPIC_API_KEY),
 });
 
 // Daily reminders: single instance assumed (conventions.md); the reminders unique key guards restarts.

@@ -44,32 +44,41 @@ export async function cardAction(
   }
 
   const id = p.get("i") ?? "";
-  const named = (status: string) => deps.db.item.findFirst({ where: { id, status, ...mine }, select: { name: true } });
+  // used / undo take one id or several (comma-separated: a typed command's "all of them" choice).
+  const ids = { in: id.split(",") };
+  const names = async (status: string) =>
+    (
+      await deps.db.item.findMany({
+        where: { id: ids, status, ...mine },
+        orderBy: { reminderDate: "asc" },
+        select: { name: true },
+      })
+    ).map((it) => it.name);
   if (p.get("a") === "used") {
-    const it = await named("active");
+    const used = await names("active");
     const { count } = await deps.db.item.updateMany({
-      where: { id, status: "active", ...mine },
+      where: { id: ids, status: "active", ...mine },
       data: { status: "consumed" },
     });
-    if (!count || !it) return copy.noop;
+    if (!count || !used.length) return copy.noop;
     return {
       type: "text",
-      text: copy.consumed(it.name),
+      text: copy.consumed(used.join(", ")),
       quickReply: {
         items: [{ type: "action", action: { type: "postback", label: copy.undo, data: `a=undo&i=${id}` } }],
       },
     };
   }
   if (p.get("a") === "undo") {
-    const it = await named("consumed");
+    const back = await names("consumed");
     const { count } = await deps.db.item.updateMany({
-      where: { id, status: "consumed", ...mine },
+      where: { id: ids, status: "consumed", ...mine },
       data: { status: "active" },
     });
-    return count && it ? copy.undone(it.name) : copy.noop;
+    return count && back.length ? copy.undone(back.join(", ")) : copy.noop;
   }
   if (p.get("a") === "snooze") {
-    const it = await named("active");
+    const it = await deps.db.item.findFirst({ where: { id, status: "active", ...mine }, select: { name: true } });
     const tomorrow = new Date(bangkok(deps.now()).today.getTime() + 86_400_000);
     const { count } = await deps.db.item.updateMany({
       where: { id, status: "active", ...mine, OR: [{ snoozeUntil: null }, { snoozeUntil: { not: tomorrow } }] },

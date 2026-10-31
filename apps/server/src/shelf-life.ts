@@ -44,7 +44,7 @@ const SCHEMA = {
   },
 };
 // $ per 1M tokens for Haiku 5.5 (input, output), checked 2026-10-31.
-const PRICE = [0.1, 0.5] as const;
+export const HAIKU_PRICE = [0.1, 0.5] as const;
 
 export function createEstimator(apiKey: string): Estimator {
   // Pinned so a shell-level ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN can't redirect the calls.
@@ -66,7 +66,7 @@ export function createEstimator(apiKey: string): Estimator {
         answer: text,
         stop_reason: res.stop_reason,
         usage: u,
-        cost_usd: Number(((u.input_tokens * PRICE[0] + u.output_tokens * PRICE[1]) / 1e6).toFixed(6)),
+        cost_usd: Number(((u.input_tokens * HAIKU_PRICE[0] + u.output_tokens * HAIKU_PRICE[1]) / 1e6).toFixed(6)),
       }),
     );
     if (res.stop_reason !== "end_turn" || !text) throw new Error(`estimator: stop_reason=${res.stop_reason}`);

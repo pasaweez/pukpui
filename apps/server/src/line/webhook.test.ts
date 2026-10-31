@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { HTTPFetchError } from "@line/bot-sdk";
 import { createApp, type LineClient } from "../app";
 import { createAuth } from "../auth";
+import type { CommandParser, ParserItem } from "../commands";
 import { copy } from "../copy";
 import { createDb } from "../db";
 import type { BarcodeHint } from "../label-reader/barcode";
@@ -46,6 +47,7 @@ function setup(
     replyError?: Error;
     photos?: Record<string, Uint8Array>;
     estimator?: Estimator;
+    parser?: CommandParser;
   } = {},
 ) {
   const replies: Reply[] = [];
@@ -55,6 +57,7 @@ function setup(
   const read: Uint8Array[][] = [];
   const hints: BarcodeHint[][] = [];
   const estimated: string[] = [];
+  const parsed: { text: string; items: ParserItem[] }[] = [];
   const timers: { fn: () => Promise<void>; ms: number; cancelled: boolean }[] = [];
   const line: LineClient = {
     replyMessage: async (req) => {
@@ -98,12 +101,16 @@ function setup(
       estimated.push(name);
       return (o.estimator ?? (async () => null))(name);
     },
+    commandParser: async (text, items) => {
+      parsed.push({ text, items });
+      return (o.parser ?? (async () => ({ tool: "ask_clarify" as const, question: "ถามอะไรน้า?" })))(text, items);
+    },
   });
   /** Fires every pending (not cancelled) timer, as if time passed. */
   const elapse = async () => {
     for (const t of timers.splice(0)) if (!t.cancelled) await t.fn();
   };
-  return { app, replies, pushes, loading, stored, read, hints, estimated, timers, elapse };
+  return { app, replies, pushes, loading, stored, read, hints, estimated, parsed, timers, elapse };
 }
 
 const followEvent = (type: "follow" | "unfollow", n: number) => ({
@@ -191,7 +198,7 @@ describe("POST /webhook/line", () => {
     const body = JSON.stringify(textEvent);
     const res = await post(app, body, sign(body));
     expect(res.status).toBe(200);
-    expect(replies).toEqual([{ replyToken: "reply-1", messages: [{ type: "text", text: copy.placeholder }] }]);
+    expect(replies).toEqual([{ replyToken: "reply-1", messages: [{ type: "text", text: "ถามอะไรน้า?" }] }]);
   });
 
   test("empty events (console verify) is acknowledged", async () => {
@@ -733,5 +740,127 @@ describe("Items with no printed date", () => {
     });
     const { bubbles } = await noDateCard(t);
     expect(texts(bubbles[0]!)).toEqual([copy.cardIndex(1, 1), "ขวดโหล", copy.noDate, copy.flag.no_reminder_date]);
+  });
+});
+
+describe("Typed commands", () => {
+  /** A fake parser that consumes every Item whose name contains `word`, the way Haiku would list them. */
+  const consuming =
+    (word: string): CommandParser =>
+    async (_, items) => ({
+      tool: "consume_item",
+      name: word,
+      items: items.flatMap((it, i) => (it.name.includes(word) ? [i + 1] : [])),
+    });
+
+  /** Saved active Items (today is 2026-10-31 in Bangkok), then a typed message; returns the reply message. */
+  async function typed(parser: CommandParser, text = "นมหมดแล้ว") {
+    const t = setup({
+      parser,
+      reader: reading(
+        { name: "ไข่ไก่", exp: "2026-11-08" }, // 8 days out: not in the 7-day list
+        { name: "นมสด", exp: "2026-11-05" },
+        { name: "ชีส", exp: "2027-01-10" },
+        { name: "นมเปรี้ยว", exp: "2026-10-30" }, // past its date: listed first
+      ),
+    });
+    await send(t.app, imageEvent(1));
+    await t.elapse();
+    const batch = (await db.photoBatch.findFirstOrThrow())!;
+    await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
+    await send(t.app, {
+      ...textEvent.events[0],
+      source: { type: "user", userId: "U1234abcd" },
+      replyToken: "text-reply",
+      message: { id: "t1", type: "text", text, quoteToken: "q" },
+    });
+    const r = t.replies.at(-1)!;
+    expect(r.replyToken).toBe("text-reply");
+    const items = await db.item.findMany({ orderBy: { name: "asc" } });
+    const byName = (name: string) => items.find((it) => it.name === name)!;
+    return { t, message: r.messages[0] as unknown, text: (r.messages[0] as { text: string }).text, byName };
+  }
+
+  test("the parser gets the text and the active Items, nearest date first", async () => {
+    const { t } = await typed(consuming("ชีส"), "ชีสหมดแล้ว");
+    expect(t.parsed).toEqual([
+      {
+        text: "ชีสหมดแล้ว",
+        items: [
+          { name: "นมเปรี้ยว", reminderDate: "2026-10-30" },
+          { name: "นมสด", reminderDate: "2026-11-05" },
+          { name: "ไข่ไก่", reminderDate: "2026-11-08" },
+          { name: "ชีส", reminderDate: "2027-01-10" },
+        ],
+      },
+    ]);
+  });
+
+  test("one match is consumed right away, with an undo", async () => {
+    const { message, byName } = await typed(consuming("ชีส"), "ชีสหมดแล้ว");
+    const cheese = byName("ชีส");
+    expect(message).toEqual({
+      type: "text",
+      text: copy.consumed("ชีส"),
+      quickReply: {
+        items: [{ type: "action", action: { type: "postback", label: copy.undo, data: `a=undo&i=${cheese.id}` } }],
+      },
+    });
+    expect(cheese.status).toBe("consumed");
+    expect(byName("นมสด").status).toBe("active");
+  });
+
+  test("several matches ask which one, with each Item and all of them as idempotent postbacks", async () => {
+    const { t, message, byName } = await typed(consuming("นม"));
+    const [sour, fresh] = [byName("นมเปรี้ยว"), byName("นมสด")];
+    expect(message).toEqual({
+      type: "text",
+      text: copy.whichOne("นม"),
+      quickReply: {
+        items: [
+          { type: "action", action: { type: "postback", label: "นมเปรี้ยว 30 ต.ค. 69", data: `a=used&i=${sour.id}` } },
+          { type: "action", action: { type: "postback", label: "นมสด 5 พ.ย. 69", data: `a=used&i=${fresh.id}` } },
+          {
+            type: "action",
+            action: { type: "postback", label: copy.allOfThem, data: `a=used&i=${sour.id},${fresh.id}` },
+          },
+        ],
+      },
+    });
+    expect(sour.status).toBe("active"); // nothing consumed until a choice is tapped
+
+    await send(t.app, postbackEvent(2, `a=used&i=${sour.id},${fresh.id}`));
+    expect((t.replies.at(-1)!.messages[0] as { text: string }).text).toBe(copy.consumed("นมเปรี้ยว, นมสด"));
+    expect(await db.item.count({ where: { status: "consumed" } })).toBe(2);
+    await send(t.app, postbackEvent(3, `a=used&i=${sour.id}`));
+    expect((t.replies.at(-1)!.messages[0] as { text: string }).text).toBe(copy.noop);
+
+    await send(t.app, postbackEvent(4, `a=undo&i=${sour.id},${fresh.id}`));
+    expect((t.replies.at(-1)!.messages[0] as { text: string }).text).toBe(copy.undone("นมเปรี้ยว, นมสด"));
+    expect(await db.item.count({ where: { status: "consumed" } })).toBe(0);
+  });
+
+  test("no match says so and changes nothing; out-of-range indexes are ignored", async () => {
+    const { message } = await typed(async () => ({ tool: "consume_item", name: "เนย", items: [0, 9] }), "เนยหมด");
+    expect(message).toEqual({ type: "text", text: copy.noMatch("เนย") });
+    expect(await db.item.count({ where: { status: "active" } })).toBe(4);
+  });
+
+  test("listing shows Items due within 7 days (or past), nearest first", async () => {
+    const { text } = await typed(async () => ({ tool: "list_expiring" }), "มีอะไรใกล้หมดอายุบ้าง");
+    expect(text).toBe(
+      copy.expiring([copy.expiringLine("นมเปรี้ยว", "30 ต.ค. 69", -1), copy.expiringLine("นมสด", "5 พ.ย. 69", 5)]),
+    );
+  });
+
+  test("an unclear message gets the parser's question; a parser failure gets a gentle reply", async () => {
+    expect((await typed(async () => ({ tool: "ask_clarify", question: "หมายถึงอะไรน้า?" }), "อืม")).text).toBe(
+      "หมายถึงอะไรน้า?",
+    );
+    await db.$executeRawUnsafe(`TRUNCATE "user", "verification" CASCADE`);
+    const failing = await typed(async () => {
+      throw new Error("haiku down");
+    }, "อืม");
+    expect(failing.text).toBe(copy.notUnderstood);
   });
 });
