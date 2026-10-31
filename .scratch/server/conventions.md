@@ -93,6 +93,12 @@ Each ticket that changes chat behaviour ends with the agent chatting with the de
 - Photos come from `spike/label-reader/fixtures/batch-*/`. They are HEIC, so convert copies to JPEG in `$TMPDIR` first (`sips -s format jpeg`). Never copy them into the repo. Batches with `expected.json` give the ground truth to compare the card against.
 - Read the reply from the chat (snapshot or screenshot) and record what was sent and what came back in the ticket's checklist note.
 - The developer's phone check stays as a final sign-off; the agent check comes first so problems are found without the developer.
+- How to drive the extension (found in ticket 01):
+  - Open `chrome-extension://ophjlpahpchlmihnnnihgmmeilfjmjjc/index.html` in an ego-browser task space; the chat list loads at `#/chats`.
+  - The extension's DOM is not reachable by selectors: `page.click('text=...')` fails ("button intercepts pointer events") and `querySelectorAll` finds no textarea or file input. Use screenshots plus `page.mouse.click()` at coordinates.
+  - The dev OA chat URL is `#/chats/UGICKm3rr6PkF9QqbuDrGHErZvCDrPB_CbXz9ixH-4mw`; check that the URL ends with this id and the header reads "ปุกปุย [DEV]" before sending.
+  - Send text: click the "Enter a message" box (bottom of the chat pane), `page.keyboard.insertText(...)`, then `page.keyboard.press("Enter")`; wait about 5 s and screenshot.
+  - Photos: untested. The paperclip icon sits bottom-left of the chat pane; try `page.waitForFileChooser()` before clicking it, then `chooser.setFiles(...)`.
 
 ## Deployment
 
