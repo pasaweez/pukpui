@@ -4,6 +4,7 @@ import type { Deps } from "../app";
 import { byLineUser } from "../auth";
 import { copy } from "../copy";
 import { bangkok } from "../reminders/tick";
+import { deletePrefix } from "../storage";
 import { thaiDate } from "./card";
 
 /** Profile settings a typed command may change; the same check guards the confirm postback's params. */
@@ -68,6 +69,21 @@ export async function cardAction(
       skipDuplicates: true,
     });
     return count ? copy.saved(count) : copy.nothingToSave;
+  }
+
+  if (p.get("a") === "delete_all") {
+    // Only the User the card was made for, still linked to this LINE user; a stale or foreign tap finds nobody.
+    const user = await deps.db.user.findFirst({
+      where: { id: p.get("u") ?? "", ...byLineUser(lineUserId).user },
+      select: { id: true },
+    });
+    if (!user) return copy.noop;
+    // Photos first: if storage fails the rows remain and the tap can be retried. The FK cascades from `user` take every row.
+    // ponytail: a Photo Batch mid-read when this lands fails its insert (FK); originals it already wrote wait for the 30-day rule.
+    await deletePrefix(deps.storage, `originals/${user.id}/`);
+    await deletePrefix(deps.storage, `thumbs/${user.id}/`);
+    await deps.db.user.delete({ where: { id: user.id } });
+    return copy.deletedAll;
   }
 
   const id = p.get("i") ?? "";
