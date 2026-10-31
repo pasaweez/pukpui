@@ -59,9 +59,9 @@ const insetHero = (front: string, date: string): messagingApi.FlexBox => ({
   ],
 });
 
-type Draft = Item & { id: string; photo: string | null; datePhoto: string | null };
+type CardItem = Item & { id: string; photo: string | null; datePhoto: string | null };
 
-function bubble(it: Draft, i: number, n: number): messagingApi.FlexBubble {
+function bubble(it: CardItem, i: number, n: number): messagingApi.FlexBubble {
   const date =
     it.reminder_date && it.reminder_source
       ? `${copy.source[it.reminder_source]} ${thaiDate(it.reminder_date)}`
@@ -110,32 +110,14 @@ function bubble(it: Draft, i: number, n: number): messagingApi.FlexBubble {
   };
 }
 
-/** The confirmation card for one Photo Batch: carousels of ≤12 bubbles, Save all, then a close-up request if needed. */
-export function confirmationMessages(batchId: string, items: Draft[]): messagingApi.Message[] {
+/** The saved card for one Photo Batch: carousels of ≤12 bubbles, how many were remembered, then a close-up request if needed. */
+export function savedCard(items: CardItem[]): messagingApi.Message[] {
   if (!items.length) return [{ type: "text", text: copy.noItems }];
   const messages: messagingApi.Message[] = carousels(
     copy.cardAlt(items.length),
     items.map((it, i) => bubble(it, i, items.length)),
   );
-  messages.push({
-    type: "flex",
-    altText: copy.saveAll,
-    contents: {
-      type: "bubble",
-      size: "kilo",
-      body: {
-        type: "box",
-        layout: "vertical",
-        contents: [
-          {
-            type: "button",
-            style: "primary",
-            action: { type: "postback", label: copy.saveAll, data: postbackData("save", { b: batchId }) },
-          },
-        ],
-      },
-    },
-  });
+  messages.push({ type: "text", text: copy.savedCard(items.length) });
   const unclear = items.filter((it) => it.flags.some((f) => f === "low_confidence" || f === "no_reminder_date"));
   if (unclear.length) messages.push({ type: "text", text: copy.closeUp(unclear.map((it) => it.name)) });
   return messages;

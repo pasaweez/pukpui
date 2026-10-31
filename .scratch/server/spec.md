@@ -13,8 +13,8 @@ A User forgets when each kitchen Item expires and finds it again only after it h
 A server behind the Pukpui LINE OA that runs the whole save-and-remind loop inside the chat:
 
 - The User sends label photos with no command first.
-- Pukpui groups and reads them, then answers with one confirmation card that Flags anything it is unsure of.
-- The User saves everything with one tap, or fixes dates first.
+- Pukpui groups and reads them, remembers every Item right away, and answers with one saved card that Flags anything it is unsure of.
+- The User fixes a date or removes an Item from the card afterwards if needed (ticket 17: no Save all step).
 - Every day at the User's chosen time, Pukpui sends one message listing the Items whose Reminder Date is close, with buttons to mark them used up or to snooze.
 - The User can also just type: "ขนมปังกินหมดแล้ว", "มีอะไรใกล้หมดบ้าง", "เตือนล่วงหน้า 5 วัน".
 
@@ -29,13 +29,13 @@ Every reply uses a reply token; push is used only for the one daily reminder per
 3. As a User, I want Pukpui to know when I've finished sending a Photo Batch, so that it answers once instead of once per photo.
 4. As a User, I want Pukpui to show that it is working while it reads, so that I don't think my photos were lost.
 5. As a User, I want duplicate photos ignored, so that one Item isn't saved twice.
-6. As a User, I want one confirmation card per Photo Batch listing every Item with its name and Reminder Date, so that I can check everything at a glance.
+6. As a User, I want one saved card per Photo Batch listing every Item with its name and Reminder Date, so that I can check everything at a glance.
 7. As a User, I want an Item Flagged when Pukpui is unsure (low confidence, date more than one year in the past or more than three years ahead, date guessed from an unmarked date), so that I check exactly the Items that need it.
 8. As a User, I want month-and-year-only labels set to the last day of that month with a note saying so, so that I know the date was filled in.
 9. As a User, I want Buddhist Era years read correctly, so that Thai labels work.
-10. As a User, I want to save the whole card with one tap, so that the usual case takes one action.
+10. As a User, I want the Items remembered as soon as Pukpui reads them, so that the usual case takes no action at all (ticket 17; was "save the whole card with one tap").
 11. As a User, I want to change one Item's date from the card using a date picker, so that I can fix a misread without leaving the chat.
-12. As a User, I want to remove an Item from the card before saving, so that wrong or unwanted Items don't get saved.
+12. As a User, I want to remove an Item from the card, so that wrong or unwanted Items don't stay on my list.
 13. As a User, I want tapping a button on an old card to do nothing harmful, so that I can't save or delete twice by accident.
 14. As a User, I want Pukpui to ask me for a close-up when it couldn't read a date, so that I can retry with a better photo.
 
@@ -114,17 +114,19 @@ Every reply uses a reply token; push is used only for the one daily reminder per
   - Input is the batch's photos plus barcodes. Output is Items with photo ids, name, barcode, MFG/EXP/BBF/Shelf Life, raw text, confidence, Reminder Date and Flags.
   - New range-check Flags from the PRD: date more than 1 year past or more than 3 years ahead.
   - Month-year-only dates resolve to the last day of the month and carry a note.
-- **Confirmation card.**
-  - A Flex carousel with one bubble per Item, plus "save all".
-  - Per-Item actions: datetime picker (change date) and remove.
-  - Items are held as drafts on the Photo Batch until saved.
-  - Postbacks carry the batch id and Item id, and are idempotent (acting on an already-saved or removed draft is a no-op reply).
+- **Saved card** (was the confirmation card; ticket 17).
+  - A Flex carousel with one bubble per Item, then one line saying how many were remembered and that any bubble can be fixed.
+  - Items are saved (active, batch "saved") at read time; there is no Save all. Old cards' Save all taps get the no-op reply.
+  - Per-Item fix actions: datetime picker (sets the Reminder Date like the typed set-date command: source "user", Flags cleared, dateEdited) and remove.
+  - Postbacks carry the Item id and are idempotent (acting on a removed Item, or setting the same date again, is a no-op reply).
+  - Photos sent one by one: a batch joins the User's latest batch read < 5 minutes ago while none of its Items was removed, used up or re-dated; merging replaces those Items. Otherwise it is a new batch.
+  - A batch whose photos all belong to active Items is not read again.
 - **Fresh-food estimate.**
   - Looks the product up in the researched table (`docs/research/fresh-food-shelf-life.md`, loaded as seed data) first.
   - If it isn't there, asks Haiku 5.5 for days-in-fridge plus a confidence, and saves the answer into the table.
   - Estimated dates are always Flagged.
 - **Barcode memory.**
-  - Saves barcode → product name + front thumbnail on save.
+  - Saves barcode → product name + front thumbnail when the batch is read (a merge drops the replaced Items' entries).
   - A later batch whose barcode is known skips needing a front photo.
 - **Command parser.**
   - Haiku 5.5 with tool use: `consume_item`, `snooze_reminder`, `set_expiry`, `update_settings`, `list_expiring`, `ask_clarify`.
@@ -216,7 +218,7 @@ Every reply uses a reply token; push is used only for the one daily reminder per
 - Reply with the reply token as soon as the read finishes.
 - If the reply token has expired, fall back to a single push, counted against quota, and log it so frequency can be measured.
 
-**Label-reader accuracy.** The label reader measured 90.7% on the test split, with zero Silent Errors, which is below the PRD's 95% target; the developer accepted this. The production check of that 95% target is "Items confirmed without editing the date", so the server should record whether each Item's date was edited before saving.
+**Label-reader accuracy.** The label reader measured 90.7% on the test split, with zero Silent Errors, which is below the PRD's 95% target; the developer accepted this. The production check of that 95% target is "Items confirmed without editing the date", so the server should record whether each Item's date was edited before saving. Since ticket 17, `dateEdited` marks any date the User set (card picker or typed command) after the Item was saved.
 
 **Facts to verify during the build** (results from ticket 03, 2026-10-31):
 

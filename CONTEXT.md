@@ -29,10 +29,10 @@ Deciding which photos in a Photo Batch belong to which Item.
 _Avoid_: pairing, matching
 
 **Flag (คำเตือนบนการ์ด)**:
-A marker on the confirmation card saying Pukpui is unsure about that Item's reading, so the user should check it before saving.
+A marker on the saved card (การ์ดที่จำไว้แล้ว) saying Pukpui is unsure about that Item's reading, so the user should check it and fix it with the card's buttons. The Item is saved anyway; there is no confirm step.
 
 **Silent Error (ผิดเงียบ)**:
-An Item whose Reminder Date is wrong but carries no Flag, so the user is likely to trust it — the most dangerous kind of error.
+An Item whose Reminder Date is wrong but carries no Flag, so the user is likely to trust it — the most dangerous kind of error. Items are remembered as soon as they are read (ticket 17), so a Silent Error is caught only if the user reads the saved card.
 _Avoid_: false negative
 
 ### Label dates

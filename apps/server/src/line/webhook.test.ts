@@ -282,7 +282,6 @@ type Carousel = {
     contents: { body: { contents: { text: string }[] }; footer: { contents: { action: object }[] } }[];
   };
 };
-type SaveAll = { type: "flex"; contents: { body: { contents: { action: object }[] } } };
 const texts = (b: Carousel["contents"]["contents"][number]) => b.body.contents.map((c) => c.text);
 const photos = { m1: jpegs[0]!, m2: jpegs[1]!, m3: jpegs[2]! };
 
@@ -337,8 +336,9 @@ describe("Photo Batch", () => {
       confidence: "medium",
       flags: [],
       notes: [],
-      status: "draft",
+      status: "active",
     });
+    expect(batch.status).toBe("saved");
     expect(batch.items[1]).toMatchObject({
       exp: "2027-01",
       reminderDate: new Date("2027-01-31T00:00:00Z"),
@@ -346,7 +346,7 @@ describe("Photo Batch", () => {
       dateEdited: false,
     });
 
-    // Per-Item actions carry the Item id; Save all carries the batch id.
+    // Per-Item actions carry the Item id; no Save all, just one line saying how many were remembered.
     const [milk, cheese] = batch.items;
     expect(card.contents.contents[0]!.footer.contents.map((b) => b.action)).toEqual([
       {
@@ -360,11 +360,7 @@ describe("Photo Batch", () => {
     ]);
     expect(card.contents.contents[1]!.footer.contents[0]!.action).toMatchObject({ initial: "2027-01-31" });
     expect(card.contents.contents[1]!.footer.contents[1]!.action).toMatchObject({ data: `a=remove&i=${cheese!.id}` });
-    expect((reply!.messages[1] as unknown as SaveAll).contents.body.contents[0]!.action).toEqual({
-      type: "postback",
-      label: copy.saveAll,
-      data: `a=save&b=${batch.id}`,
-    });
+    expect(reply!.messages[1]).toEqual({ type: "text", text: copy.savedCard(2) });
   });
 
   test("an image set closes 3 s after its total arrives, in image-set order, across requests", async () => {
@@ -405,7 +401,8 @@ describe("Photo Batch", () => {
     await t.elapse();
 
     const messages = t.replies[0]!.messages;
-    expect(messages.map((m) => m.type)).toEqual(["flex", "flex", "flex", "text"]);
+    expect(messages.map((m) => m.type)).toEqual(["flex", "flex", "text", "text"]);
+    expect(messages[2]).toEqual({ type: "text", text: copy.savedCard(13) });
     expect((messages as unknown as Carousel[]).slice(0, 2).map((m) => m.contents.contents.length)).toEqual([12, 1]);
     expect(messages[3]).toEqual({ type: "text", text: copy.closeUp(["ซอส", "ขวดโหล"]) });
     expect(texts((messages[0] as unknown as Carousel).contents.contents[4]!)).toContain(copy.flag.low_confidence);
@@ -415,7 +412,7 @@ describe("Photo Batch", () => {
       copy.noDate,
       copy.flag.no_reminder_date,
     ]);
-    expect(await db.item.count({ where: { status: "draft" } })).toBe(13);
+    expect(await db.item.count({ where: { status: "active" } })).toBe(13);
   });
 
   test("range Flags show on the card", async () => {
@@ -480,8 +477,8 @@ const postbackEvent = (n: number, data: string, params?: Record<string, string>,
   postback: { data, ...(params ? { params } : {}) },
 });
 
-describe("Confirmation card actions", () => {
-  /** A read batch with two drafts (นมสด, ชีส), its card already sent. */
+describe("Saved card actions", () => {
+  /** A read batch with two saved Items (นมสด, ชีส), its card already sent. */
   async function readBatch() {
     const t = setup({ reader: reading({ name: "นมสด", exp: "2026-11-05" }, { name: "ชีส", exp: "2027-01-10" }) });
     await send(t.app, imageEvent(1));
@@ -501,34 +498,28 @@ describe("Confirmation card actions", () => {
     return { t, batch, milk: milk!, cheese: cheese!, tap, item };
   }
 
-  test("Save all turns the drafts into active Items and saves the batch; tapping it again is a no-op", async () => {
+  test("the card's Items are already active with no tap; an old card's Save all tap is a harmless no-op", async () => {
     const { batch, tap } = await readBatch();
-    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.saved(2));
     expect(await db.item.findMany({ select: { status: true, dateEdited: true } })).toEqual([
       { status: "active", dateEdited: false },
       { status: "active", dateEdited: false },
     ]);
-    expect((await db.photoBatch.findUniqueOrThrow({ where: { id: batch.id } })).status).toBe("saved");
-
     expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.noop);
     expect(await db.item.count({ where: { status: "active" } })).toBe(2);
   });
 
-  test("Remove drops one draft; Save all then saves only the rest; Remove again is a no-op", async () => {
-    const { batch, milk, cheese, tap, item } = await readBatch();
+  test("Remove takes a saved Item off the list; Remove again is a no-op", async () => {
+    const { milk, cheese, tap, item } = await readBatch();
     expect(await tap(`a=remove&i=${milk.id}`)).toBe(copy.removed("นมสด"));
     expect((await item(milk.id)).status).toBe("removed");
     expect(await tap(`a=remove&i=${milk.id}`)).toBe(copy.noop);
-
-    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.saved(1));
-    expect((await item(milk.id)).status).toBe("removed");
     expect((await item(cheese.id)).status).toBe("active");
   });
 
-  test("the date picker sets the draft's Reminder Date and records the edit, kept through Save all", async () => {
-    const { batch, milk, cheese, tap, item } = await readBatch();
-    expect(await tap(`a=date&i=${milk.id}`, { date: "2026-11-20" })).toBe(copy.dateChanged("นมสด", "20 พ.ย. 69"));
-    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.saved(2));
+  test("the date picker sets a saved Item's Reminder Date as the typed command does; the same date again is a no-op", async () => {
+    const { milk, cheese, tap, item } = await readBatch();
+    await db.item.update({ where: { id: milk.id }, data: { snoozeUntil: new Date("2026-11-03T00:00:00Z") } });
+    expect(await tap(`a=date&i=${milk.id}`, { date: "2026-11-20" })).toBe(copy.expirySet("นมสด", "20 พ.ย. 69"));
     expect(await item(milk.id)).toMatchObject({
       status: "active",
       reminderDate: new Date("2026-11-20T00:00:00Z"),
@@ -536,27 +527,17 @@ describe("Confirmation card actions", () => {
       flags: [],
       exp: "2026-11-05",
       dateEdited: true,
+      snoozeUntil: null,
     });
     expect(await item(cheese.id)).toMatchObject({ dateEdited: false });
+    expect(await tap(`a=date&i=${milk.id}`, { date: "2026-11-20" })).toBe(copy.noop);
   });
 
-  test("taps on an old card after saving or removing are harmless no-ops", async () => {
-    const { batch, milk, cheese, tap, item } = await readBatch();
+  test("taps on a removed Item are harmless no-ops", async () => {
+    const { milk, tap, item } = await readBatch();
     await tap(`a=remove&i=${milk.id}`);
     expect(await tap(`a=date&i=${milk.id}`, { date: "2026-12-01" })).toBe(copy.noop);
-    await tap(`a=save&b=${batch.id}`);
-    expect(await tap(`a=date&i=${cheese.id}`, { date: "2026-12-01" })).toBe(copy.noop);
-    expect(await tap(`a=remove&i=${cheese.id}`)).toBe(copy.noop);
-    expect(await item(cheese.id)).toMatchObject({ status: "active", dateEdited: false });
     expect(await item(milk.id)).toMatchObject({ status: "removed", dateEdited: false });
-  });
-
-  test("removing every draft, then Save all, says nothing is left to save", async () => {
-    const { batch, milk, cheese, tap } = await readBatch();
-    await tap(`a=remove&i=${milk.id}`);
-    await tap(`a=remove&i=${cheese.id}`);
-    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.nothingToSave);
-    expect(await tap(`a=save&b=${batch.id}`)).toBe(copy.noop);
   });
 
   test("another LINE user cannot act on someone else's card", async () => {
@@ -564,13 +545,11 @@ describe("Confirmation card actions", () => {
     expect(await tap(`a=remove&i=${milk.id}`, undefined, "Uother")).toBe(copy.noop);
     expect(await tap(`a=date&i=${milk.id}`, { date: "2026-12-01" }, "Uother")).toBe(copy.noop);
     expect(await tap(`a=save&b=${batch.id}`, undefined, "Uother")).toBe(copy.noop);
-    expect(await item(milk.id)).toMatchObject({ status: "draft", dateEdited: false });
+    expect(await item(milk.id)).toMatchObject({ status: "active", dateEdited: false });
   });
 
   test("reminder หมดแล้ว marks the Item consumed with an undo; undo brings it back; repeats are no-ops", async () => {
-    const { t, batch, milk, tap, item } = await readBatch();
-    expect(await tap(`a=used&i=${milk.id}`)).toBe(copy.noop); // still a draft: not on any reminder
-    await tap(`a=save&b=${batch.id}`);
+    const { t, milk, tap, item } = await readBatch();
 
     expect(await tap(`a=used&i=${milk.id}`)).toBe(copy.consumed("นมสด"));
     expect(t.replies.at(-1)!.messages[0]!.quickReply).toEqual({
@@ -587,8 +566,7 @@ describe("Confirmation card actions", () => {
   });
 
   test("reminder เตือนพรุ่งนี้ snoozes to tomorrow (Bangkok); a second tap is a no-op", async () => {
-    const { batch, cheese, tap, item } = await readBatch();
-    await tap(`a=save&b=${batch.id}`);
+    const { cheese, tap, item } = await readBatch();
     expect(await tap(`a=snooze&i=${cheese.id}`)).toBe(copy.snoozed("ชีส"));
     expect((await item(cheese.id)).snoozeUntil).toEqual(new Date("2026-11-01T00:00:00Z"));
     expect(await tap(`a=snooze&i=${cheese.id}`)).toBe(copy.noop);
@@ -624,34 +602,28 @@ describe("Duplicate photos", () => {
     expect(t.replies[0]!.replyToken).toBe("reply-3");
   });
 
-  test("photos already saved in an earlier batch are skipped; an all-saved batch is not read again", async () => {
-    const t = setup({ photos, reader: reading({ name: "นมสด", images: [1, 2], exp: "2026-11-05" }) });
+  test("photos of Items still active are skipped; an all-active batch is not read again", async () => {
+    let clock = now;
+    const t = setup({ photos, now: () => clock, reader: reading({ name: "นมสด", images: [1, 2], exp: "2026-11-05" }) });
     const sendPhotos = async (...ns: number[]) => {
       for (const n of ns) await send(t.app, imageEvent(n));
       await t.elapse();
     };
     await sendPhotos(1, 2);
-    // An unsaved card's photos can be sent again and are read again.
-    await sendPhotos(1, 2);
-    expect(t.read).toHaveLength(2);
-    const batch = (await db.photoBatch.findFirst({ orderBy: { createdAt: "desc" } }))!;
-    await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
-
-    await sendPhotos(2, 1);
-    expect(t.read).toHaveLength(2);
+    await sendPhotos(2, 1); // within the merge window too: skipped, not merged and read again
+    expect(t.read).toHaveLength(1);
     expect(t.replies.at(-1)!.messages).toEqual([{ type: "text", text: copy.alreadySaved }]);
 
+    clock = new Date(now.getTime() + 5 * 60_000);
     await sendPhotos(1, 3);
     expect(t.read.at(-1)).toEqual([jpegs[2]]);
-    expect(await db.photoBatch.count()).toBe(2); // the re-send merged into (replaced) the first unsaved batch
+    expect(await db.photoBatch.count()).toBe(2);
   });
 
   test("photos of a removed or used-up Item can be sent again and are read again", async () => {
     const t = setup({ photos, reader: reading({ name: "ซอส", images: [1, 2], bbf: "2027-07-14" }) });
     await send(t.app, imageEvent(1), imageEvent(2));
     await t.elapse();
-    const batch = (await db.photoBatch.findFirst())!;
-    await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
     await db.item.updateMany({ data: { status: "consumed" } });
 
     await send(t.app, imageEvent(1), imageEvent(2));
@@ -686,13 +658,13 @@ describe("Photos sent one by one", () => {
     return t;
   }
 
-  test("a photo 20 s after an unsaved card joins it: one Item with the front as hero; old taps are no-ops", async () => {
+  test("a photo 20 s after an untouched card joins it: one Item with the front as hero; old taps are no-ops", async () => {
     const t = await oneByOne(20_000);
     expect(t.read).toEqual([[jpegs[0]], [jpegs[0], jpegs[1]]]); // old photo first, read from storage
     const batches = await db.photoBatch.findMany({ include: { items: true } });
     expect(batches).toHaveLength(1);
     const [batch] = batches;
-    expect(batch!.items.map((it) => [it.name, it.images, it.status])).toEqual([["นมสด", [1, 2], "draft"]]);
+    expect(batch!.items.map((it) => [it.name, it.images, it.status])).toEqual([["นมสด", [1, 2], "active"]]);
     // Photos stored once: the merged batch points at the first photo's original.
     const originals = [...t.stored.keys()].filter((k) => k.startsWith("originals/"));
     expect(originals).toHaveLength(2);
@@ -703,8 +675,8 @@ describe("Photos sent one by one", () => {
     const oldItemId = (first!.messages[0] as unknown as Carousel).contents.contents[0]!.footer.contents[1]!.action as {
       data: string;
     };
-    const oldSave = (first!.messages[1] as unknown as SaveAll).contents.body.contents[0]!.action as { data: string };
     expect(second!.messages[0]).toEqual({ type: "text", text: copy.cardUpdated });
+    expect(second!.messages[2]).toEqual({ type: "text", text: copy.savedCard(1) });
     const card = (second!.messages[1] as unknown as Carousel).contents.contents;
     expect(card.map(texts)).toEqual([[copy.cardIndex(1, 1), "นมสด", "หมดอายุ 20 พ.ย. 69"]]);
     const res = await t.app.request(new URL((card[0] as unknown as { hero: { url: string } }).hero.url).pathname);
@@ -722,9 +694,7 @@ describe("Photos sent one by one", () => {
     };
     expect(await tap(1, oldItemId.data)).toBe(copy.noop);
     expect(await tap(2, oldItemId.data.replace("remove", "date"), { date: "2026-12-01" })).toBe(copy.noop);
-    expect(await tap(3, oldSave.data)).toBe(copy.noop);
-    expect(await tap(4, `a=save&b=${batch!.id}`)).toBe(copy.saved(1));
-    expect(await tap(5, `a=save&b=${batch!.id}`)).toBe(copy.noop);
+    expect(await tap(3, `a=save&b=${batch!.id}`)).toBe(copy.noop);
     expect(await db.item.count({ where: { status: "active" } })).toBe(1);
   });
 
@@ -735,17 +705,23 @@ describe("Photos sent one by one", () => {
     expect(t.replies[1]!.messages[0]).not.toEqual({ type: "text", text: copy.cardUpdated });
   });
 
-  test("a photo after Save all starts a new card", async () => {
-    let clock = now;
-    const t = setup({ photos, now: () => clock, reader: reading({ name: "นม", exp: "2026-11-20" }) });
-    await send(t.app, imageEvent(1));
-    await t.elapse();
-    await send(t.app, postbackEvent(1, `a=save&b=${(await db.photoBatch.findFirstOrThrow()).id}`));
-    clock = new Date(now.getTime() + 20_000);
-    await send(t.app, imageEvent(2));
-    await t.elapse();
-    expect(t.read).toEqual([[jpegs[0]], [jpegs[1]]]);
-    expect(await db.photoBatch.count()).toBe(2);
+  test("a photo after an Item on the card was removed or its date changed starts a new card", async () => {
+    for (const fix of [
+      (id: string) => postbackEvent(1, `a=remove&i=${id}`),
+      (id: string) => postbackEvent(2, `a=date&i=${id}`, { date: "2026-12-01" }),
+    ]) {
+      await db.user.deleteMany();
+      let clock = now;
+      const t = setup({ photos, now: () => clock, reader: reading({ name: "นม", exp: "2026-11-20" }) });
+      await send(t.app, imageEvent(1));
+      await t.elapse();
+      await send(t.app, fix((await db.item.findFirstOrThrow()).id));
+      clock = new Date(now.getTime() + 20_000);
+      await send(t.app, imageEvent(2));
+      await t.elapse();
+      expect(t.read).toEqual([[jpegs[0]], [jpegs[1]]]);
+      expect(await db.photoBatch.count()).toBe(2);
+    }
   });
 });
 
@@ -768,15 +744,14 @@ describe("Barcode memory", () => {
     // The thumbnail is the front (the photo without the barcode), shrunk.
     const { dominant } = await sharp(t.stored.get(thumbKey) as Uint8Array).stats();
     expect(dominant.r).toBeGreaterThan(200); // jpegs[0] is red
-    expect(await db.barcode.count()).toBe(0); // remembered only on save
-
-    await send(t.app, postbackEvent(1, `a=save&b=${first.id}`));
+    // Remembered at read time: the card is already saved.
     expect(await db.barcode.findMany()).toEqual([{ userId: user!.id, code, name: "น้ำมันปลา Dr.PONG", thumbKey }]);
 
     // Repeat purchase: only the back is photographed; the reader names it from the back label.
     const t2 = setup({
       photos: { m3: await barcodePhoto(code, 3) },
       reader: reading({ name: "Fish oil 1000 mg", images: [1], barcode: code, exp: "2028-01-15" }),
+      now: () => new Date(now.getTime() + 5 * 60_000), // a new card, not a merge
     });
     await send(t2.app, imageEvent(3));
     await t2.elapse();
@@ -787,9 +762,36 @@ describe("Barcode memory", () => {
       "หมดอายุ 15 ม.ค. 71",
       copy.note.remembered,
     ]);
-    const repeat = await db.item.findFirstOrThrow({ where: { status: "draft" } });
+    const repeat = await db.item.findFirstOrThrow({ where: { batchId: { not: first.id } } });
     expect(repeat).toMatchObject({ name: "น้ำมันปลา Dr.PONG", barcode: code, thumbKey, notes: ["remembered"] });
     expect(t2.stored.has(thumbKey)).toBe(false); // the remembered front is reused, not replaced by the back
+  });
+
+  test("a merge forgets the barcode the replaced card remembered: the merged Item is read fresh, not 'remembered'", async () => {
+    let clock = now;
+    const t = setup({
+      photos: { m1: await barcodePhoto(code, 2), m2: jpegs[1]! },
+      now: () => clock,
+      reader: async (p) => ({
+        items: [
+          raw(
+            p.length === 1
+              ? { name: "Fish oil", images: [1], barcode: code, exp: "2027-11-01" }
+              : { name: "น้ำมันปลา Dr.PONG", images: [1, 2], front_image: 2, barcode: code, exp: "2027-11-01" },
+          ),
+        ],
+      }),
+    });
+    await send(t.app, imageEvent(1));
+    await t.elapse();
+    clock = new Date(now.getTime() + 20_000);
+    await send(t.app, imageEvent(2));
+    await t.elapse();
+    const item = await db.item.findFirstOrThrow();
+    expect(item).toMatchObject({ name: "น้ำมันปลา Dr.PONG", notes: [] });
+    expect(await db.barcode.findMany()).toEqual([
+      { userId: item.userId, code, name: "น้ำมันปลา Dr.PONG", thumbKey: item.thumbKey! },
+    ]);
   });
 });
 
@@ -877,8 +879,6 @@ describe("Item photos", () => {
 
     // The reminder card shows the same photo.
     t.stored.set(item.thumbKey!, jpegs[1]);
-    const batch = await db.photoBatch.findFirstOrThrow();
-    await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
     const pushes: Parameters<LineClient["pushMessage"]>[0][] = [];
     await remindTick({
       db,
@@ -913,7 +913,7 @@ describe("Items with no printed date", () => {
       [copy.cardIndex(2, 2), "ไข่ไก่ เบอร์ 2", "ปุกปุยกะว่าควรกินก่อน 21 พ.ย. 69", copy.flag.estimated],
     ]);
     expect(bubbles[0]!.footer.contents[0]!.action).toMatchObject({ type: "datetimepicker", initial: "2026-11-01" });
-    expect(messages.map((m) => m.type)).toEqual(["flex", "flex"]); // no close-up request for fresh food
+    expect(messages.map((m) => m.type)).toEqual(["flex", "text"]); // no close-up request for fresh food
     expect(items.find((i) => i.name === "อกไก่ ตลาด")).toMatchObject({
       reminderDate: new Date("2026-11-01T00:00:00Z"),
       reminderSource: "estimate",
@@ -942,8 +942,12 @@ describe("Items with no printed date", () => {
       confidence: "low",
     });
 
-    // A later card (past the 5-minute merge window).
-    const t3 = setup({ reader: reading({ name: "น้ำบูดู" }), now: () => new Date(now.getTime() + 5 * 60_000) });
+    // A later card (past the 5-minute merge window; another photo, since the first one's Item is active).
+    const t3 = setup({
+      photos: { m1: jpegs[1]! },
+      reader: reading({ name: "น้ำบูดู" }),
+      now: () => new Date(now.getTime() + 5 * 60_000),
+    });
     await noDateCard(t3);
     expect(t3.estimated).toEqual([]);
     expect(await db.item.count({ where: { reminderDate: new Date("2026-11-05T00:00:00Z") } })).toBe(2);
@@ -959,13 +963,30 @@ describe("Items with no printed date", () => {
     expect(messages.at(-1)).toEqual({ type: "text", text: copy.closeUp(["ขวดโหล"]) });
 
     const [item] = items;
+    expect(item).toMatchObject({ status: "active", reminderDate: null, flags: ["no_reminder_date"] });
     await send(t.app, postbackEvent(1, `a=date&i=${item!.id}`, { date: "2026-11-15" }));
-    await send(t.app, postbackEvent(2, `a=save&b=${item!.batchId}`));
     expect(await db.item.findUniqueOrThrow({ where: { id: item!.id } })).toMatchObject({
       status: "active",
       reminderDate: new Date("2026-11-15T00:00:00Z"),
       dateEdited: true,
     });
+  });
+
+  test("an Item with no Reminder Date is saved without one: no reminder, and the list says it has no date yet", async () => {
+    const t = setup({ reader: reading({ name: "ขวดโหล" }), parser: async () => ({ tool: "list_all" }) });
+    await noDateCard(t);
+    const pushes: unknown[] = [];
+    await remindTick({
+      db,
+      ...photoDeps,
+      line: { pushMessage: async (req: unknown) => (pushes.push(req), { sentMessages: [] }) } as never,
+      now: () => now,
+    });
+    expect(pushes).toEqual([]);
+    await send(t.app, { ...textEvent.events[0], source: { type: "user", userId: "U1234abcd" }, replyToken: "all" });
+    const list = t.replies.at(-1)!.messages;
+    expect(list[0]).toEqual({ type: "text", text: copy.allCount(1) });
+    expect(texts((list[1] as unknown as Carousel).contents.contents[0]!)).toEqual(["ขวดโหล", copy.noDateYet]);
   });
 
   test("an estimator failure leaves the Item on the picker instead of failing the card", async () => {
@@ -1003,8 +1024,6 @@ describe("Typed commands", () => {
     });
     await send(t.app, imageEvent(1));
     await t.elapse();
-    const batch = (await db.photoBatch.findFirstOrThrow())!;
-    await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
     await send(t.app, {
       ...textEvent.events[0],
       source: { type: "user", userId: "U1234abcd" },
@@ -1307,8 +1326,6 @@ describe("Delete all my data", () => {
     const card = t.replies[0]!.messages[0] as unknown as { contents: { contents: { hero: { url: string } }[] } };
     const hero = new URL(card.contents.contents[0]!.hero.url).pathname;
     expect((await t.app.request(hero)).status).toBe(200);
-    const batch = await db.photoBatch.findFirstOrThrow();
-    await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
     await remindTick({
       db,
       ...photoDeps,
