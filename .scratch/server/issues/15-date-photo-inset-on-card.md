@@ -12,4 +12,4 @@
 - [x] When the front and date photo are the same image, or there is no date photo, the hero is today's single image (compared with the resolved front, fallback included)
 - [x] Reminder cards stay front-only (untouched)
 - [x] Webhook-seam tests: hero has the inset with the right photo; same-image and no-date cases; inset tap URL serves the image
-- [ ] Live chat check (agent-run, per `conventions.md`): a fixture batch with separate front and date photos shows the inset; the date is readable after tapping
+- [x] Live chat check (agent-run, per `conventions.md`): a fixture batch with separate front and date photos shows the inset; the date is readable after tapping (batch-006 photos 3-4, fitwin bar: front hero with the date panel inset bottom-right, white rounded border; "ควรบริโภคก่อน 9 ต.ค. 70" matches expected.json; tapping the inset opened the signed /api/photos/ date photo, 091027 readable; one read, $0.0093)
