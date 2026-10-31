@@ -7,6 +7,11 @@ const full = {
   DATABASE_URL: "postgres://x",
   BETTER_AUTH_SECRET: "b",
   BETTER_AUTH_URL: "http://localhost:3000",
+  ANTHROPIC_API_KEY: "a",
+  S3_ENDPOINT: "http://localhost:9000",
+  S3_ACCESS_KEY_ID: "k",
+  S3_SECRET_ACCESS_KEY: "s",
+  S3_BUCKET: "photos",
 };
 
 test("names the missing variable", () => {

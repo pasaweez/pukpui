@@ -50,6 +50,7 @@ Decisions from the design session. The LINE bot server is built first. See `docs
   - Bucket `photos`, with prefixes `originals/` and `thumbs/`.
   - A lifecycle rule deletes `originals/` 30 days after upload. The PRD says 30 days after confirmation; the developer accepted this simplification.
   - Deleting a User must also delete their objects, because a DB cascade does not reach MinIO.
+  - Result (ticket 03): MinIO no longer publishes images (`minio/minio` and `quay.io/minio/*` are gone), so `compose.yaml` uses Chainguard's daily rebuild `cgr.dev/chainguard/minio`. Root credentials are the `S3_*` values from the root `.env`. The one-off `minio-init` service (`cgr.dev/chainguard/minio-client:latest-dev`, which has a shell) creates the bucket and imports the `originals/` 30-day lifecycle rule; `mc ilm import` replaces the rules, so reruns are safe. Start both with `docker compose up -d minio minio-init`. Keys: `originals/<userId>/<batchId>/<imageId>.<ext>`. `Bun.S3Client` works against it with only `endpoint`, keys and `bucket`.
 
 ## Auth
 
@@ -80,7 +81,7 @@ See ADR 0002.
   - Root `.env`, which Bun loads automatically.
   - Pukpui Dev OA.
   - Tailscale Funnel public URL for the webhook (developer's choice).
-  - Run `docker compose up postgres minio`, then start the server from the repo root with `bun run dev` (port 3000, or `PORT`). The server's dev script passes `--env-file=../../.env`, because Bun only auto-loads `.env` from the cwd.
+  - Run `docker compose up -d postgres minio minio-init`, then start the server from the repo root with `bun run dev` (port 3000, or `PORT`). The server's dev script passes `--env-file=../../.env`, because Bun only auto-loads `.env` from the cwd.
 - **prod:** `.env.production` on the home machine, passed in through Compose `env_file`. Pukpui OA.
 - **In git:** only `.env.example`.
 - **LIFF:** `VITE_LIFF_ID` is set at build time; it is not a secret.

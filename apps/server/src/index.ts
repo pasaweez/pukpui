@@ -3,6 +3,8 @@ import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { createDb } from "./db";
 import { parseEnv } from "./env";
+import { createLabelReader } from "./label-reader/read";
+import { createStorage } from "./storage";
 
 let env: ReturnType<typeof parseEnv>;
 try {
@@ -17,8 +19,19 @@ const app = createApp({
   channelSecret: env.LINE_CHANNEL_SECRET,
   line: LineBotClient.fromChannelAccessToken({ channelAccessToken: env.LINE_CHANNEL_ACCESS_TOKEN }),
   now: () => new Date(),
+  schedule: (fn, ms) => {
+    const t = setTimeout(fn, ms);
+    return () => clearTimeout(t);
+  },
   db,
   auth: createAuth(db, { secret: env.BETTER_AUTH_SECRET, baseURL: env.BETTER_AUTH_URL }),
+  storage: createStorage({
+    endpoint: env.S3_ENDPOINT,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+    bucket: env.S3_BUCKET,
+  }),
+  labelReader: createLabelReader(env.ANTHROPIC_API_KEY),
 });
 
 console.log(`pukpui server on :${env.PORT}`);

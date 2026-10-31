@@ -1,9 +1,13 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
+import { Readable } from "node:stream";
+import { HTTPFetchError } from "@line/bot-sdk";
 import { createApp, type LineClient } from "../app";
 import { createAuth } from "../auth";
 import { copy } from "../copy";
 import { createDb } from "../db";
+import type { LabelReader, RawItem } from "../label-reader/read";
+import sharp from "sharp";
 
 // Never read DATABASE_URL here: the root .env (dev DB) may be loaded into the test process.
 const db = createDb("postgres://pukpui:pukpui@localhost:5432/pukpui_test");
@@ -11,21 +15,77 @@ const auth = createAuth(db, { secret: "test-secret-test-secret-test-secret", bas
 const secret = "test-channel-secret";
 const now = new Date("2026-10-31T01:00:00Z");
 
+/** Three tiny, distinct JPEGs standing in for LINE photo content. */
+const jpegs = await Promise.all(
+  ["#f00", "#0f0", "#00f"].map(
+    async (background) =>
+      new Uint8Array(
+        await sharp({ create: { width: 8, height: 8, channels: 3, background } })
+          .jpeg()
+          .toBuffer(),
+      ),
+  ),
+);
+
 beforeEach(async () => {
   await db.$executeRawUnsafe(`TRUNCATE "user", "verification" CASCADE`);
 });
 afterAll(() => db.$disconnect());
 
-function setup() {
-  const replies: Parameters<LineClient["replyMessage"]>[0][] = [];
+type Reply = Parameters<LineClient["replyMessage"]>[0];
+type Push = Parameters<LineClient["pushMessage"]>[0];
+
+/** Fakes for every dependency except Postgres. `photos` maps LINE message ids to their bytes. */
+function setup(o: { reader?: LabelReader; replyError?: Error; photos?: Record<string, Uint8Array> } = {}) {
+  const replies: Reply[] = [];
+  const pushes: Push[] = [];
+  const loading: string[] = [];
+  const stored = new Map<string, unknown>();
+  const read: Uint8Array[][] = [];
+  const timers: { fn: () => Promise<void>; ms: number; cancelled: boolean }[] = [];
   const line: LineClient = {
     replyMessage: async (req) => {
+      if (o.replyError) throw o.replyError;
       replies.push(req);
       return { sentMessages: [] };
     },
+    pushMessage: async (req) => {
+      pushes.push(req);
+      return { sentMessages: [] };
+    },
+    showLoadingAnimation: async (req) => {
+      loading.push(req.chatId);
+      return {};
+    },
+    getMessageContent: async (id) => Readable.from([Buffer.from(o.photos?.[id] ?? jpegs[0]!)]),
   };
-  const app = createApp({ channelSecret: secret, line, now: () => now, db, auth });
-  return { app, replies };
+  const app = createApp({
+    channelSecret: secret,
+    line,
+    now: () => now,
+    schedule: (fn, ms) => {
+      const t = { fn, ms, cancelled: false };
+      timers.push(t);
+      return () => void (t.cancelled = true);
+    },
+    db,
+    auth,
+    storage: {
+      write: async (key, data) => {
+        stored.set(key, data);
+        return 0;
+      },
+    },
+    labelReader: async (photos) => {
+      read.push(photos);
+      return (o.reader ?? (async () => ({ items: [] })))(photos);
+    },
+  });
+  /** Fires every pending (not cancelled) timer, as if time passed. */
+  const elapse = async () => {
+    for (const t of timers.splice(0)) if (!t.cancelled) await t.fn();
+  };
+  return { app, replies, pushes, loading, stored, read, timers, elapse };
 }
 
 const followEvent = (type: "follow" | "unfollow", n: number) => ({
@@ -134,5 +194,185 @@ describe("POST /webhook/line", () => {
     const { app, replies } = setup();
     expect((await post(app, JSON.stringify(textEvent))).status).toBe(401);
     expect(replies).toEqual([]);
+  });
+});
+
+const imageEvent = (n: number, imageSet?: { id: string; index: number; total: number }) => ({
+  type: "message",
+  mode: "active",
+  timestamp: 0,
+  webhookEventId: `img${n}`,
+  deliveryContext: { isRedelivery: false },
+  source: { type: "user", userId: "U1234abcd" },
+  replyToken: `reply-${n}`,
+  message: { id: `m${n}`, type: "image", contentProvider: { type: "line" }, quoteToken: "q", imageSet },
+});
+
+const raw = (o: Partial<RawItem>): RawItem => ({
+  name: "x",
+  images: [1],
+  barcode: null,
+  mfg: null,
+  exp: null,
+  bbf: null,
+  shelf_life: null,
+  unlabeled_dates: [],
+  raw_text: "",
+  confidence: "high",
+  ...o,
+});
+const reading =
+  (...items: Partial<RawItem>[]): LabelReader =>
+  async () => ({ items: items.map(raw) });
+
+type Carousel = {
+  type: "flex";
+  contents: { type: "carousel"; contents: { body: { contents: { text: string }[] } }[] };
+};
+const texts = (b: Carousel["contents"]["contents"][number]) => b.body.contents.map((c) => c.text);
+const photos = { m1: jpegs[0]!, m2: jpegs[1]!, m3: jpegs[2]! };
+
+describe("Photo Batch", () => {
+  test("photos with no image set close 3 s after the last one: one card via the last reply token", async () => {
+    const t = setup({
+      photos,
+      reader: reading(
+        { name: "นมสด", images: [1, 2], exp: "2026-11-05", raw_text: "EXP 05/11/26", confidence: "medium" },
+        { name: "ชีส", images: [3], exp: "2027-01" },
+      ),
+    });
+    await send(t.app, imageEvent(1));
+    await send(t.app, imageEvent(2));
+    await send(t.app, imageEvent(3));
+    expect(t.replies).toEqual([]);
+    expect(t.timers.map((x) => [x.ms, x.cancelled])).toEqual([
+      [3000, true],
+      [3000, true],
+      [3000, false],
+    ]);
+
+    await t.elapse();
+    expect(t.loading).toEqual(["U1234abcd"]);
+    expect(t.read).toEqual([[jpegs[0], jpegs[1], jpegs[2]]]);
+    expect(t.replies).toHaveLength(1);
+    const [reply] = t.replies;
+    expect(reply!.replyToken).toBe("reply-3");
+    const card = reply!.messages[0] as unknown as Carousel;
+    expect(reply!.messages).toHaveLength(1);
+    expect(card.contents.contents.map(texts)).toEqual([
+      [copy.cardIndex(1, 2), "นมสด", "หมดอายุ 5 พ.ย. 69"],
+      [copy.cardIndex(2, 2), "ชีส", "หมดอายุ 31 ม.ค. 70", copy.note.month_end],
+    ]);
+
+    const [user] = await lineUsers();
+    const batches = await db.photoBatch.findMany({ include: { items: { orderBy: { name: "desc" } } } });
+    expect(batches).toHaveLength(1);
+    const batch = batches[0]!;
+    expect(batch.userId).toBe(user!.id);
+    expect(batch.photoKeys).toEqual([1, 2, 3].map((i) => `originals/${user!.id}/${batch.id}/${i}.jpg`));
+    expect([...t.stored.keys()].toSorted()).toEqual(batch.photoKeys);
+    expect(batch.items[0]).toMatchObject({
+      userId: user!.id,
+      name: "นมสด",
+      images: [1, 2],
+      exp: "2026-11-05",
+      mfg: null,
+      reminderDate: new Date("2026-11-05T00:00:00Z"),
+      reminderSource: "exp",
+      rawText: "EXP 05/11/26",
+      confidence: "medium",
+      flags: [],
+      notes: [],
+      status: "draft",
+    });
+    expect(batch.items[1]).toMatchObject({
+      exp: "2027-01",
+      reminderDate: new Date("2027-01-31T00:00:00Z"),
+      notes: ["month_end"],
+    });
+  });
+
+  test("an image set closes as soon as its total arrives, in image-set order, across requests", async () => {
+    const t = setup({ photos, reader: reading({ name: "a", exp: "2027-01-01" }) });
+    const set = (index: number) => ({ id: "set1", index, total: 3 });
+    await send(t.app, imageEvent(3, set(3)), imageEvent(1, set(1)));
+    expect(t.timers.at(-1)!.ms).toBe(30_000); // incomplete set waits longer than 3 s
+    await send(t.app, imageEvent(2, set(2)));
+    expect(t.timers.at(-1)!.ms).toBe(0);
+
+    await t.elapse();
+    expect(t.read).toEqual([[jpegs[0], jpegs[1], jpegs[2]]]);
+    expect(t.replies.map((r) => r.replyToken)).toEqual(["reply-2"]);
+  });
+
+  test("a batch larger than 12 Items is split into carousels of 12; unclear Items get a close-up request", async () => {
+    const many: Partial<RawItem>[] = Array.from({ length: 13 }, (_, i) => ({ name: `ของ${i + 1}`, exp: "2027-01-01" }));
+    many[4] = { name: "ซอส", confidence: "low", exp: "2027-01-01" };
+    many[12] = { name: "เต้าหู้" };
+    const t = setup({ reader: reading(...many) });
+    await send(t.app, imageEvent(1));
+    await t.elapse();
+
+    const messages = t.replies[0]!.messages;
+    expect(messages.map((m) => m.type)).toEqual(["flex", "flex", "text"]);
+    expect((messages as unknown as Carousel[]).slice(0, 2).map((m) => m.contents.contents.length)).toEqual([12, 1]);
+    expect(messages[2]).toEqual({ type: "text", text: copy.closeUp(["ซอส", "เต้าหู้"]) });
+    expect(texts((messages[0] as unknown as Carousel).contents.contents[4]!)).toContain(copy.flag.low_confidence);
+    expect(texts((messages[1] as unknown as Carousel).contents.contents[0]!)).toEqual([
+      copy.cardIndex(13, 13),
+      "เต้าหู้",
+      copy.noDate,
+      copy.flag.no_reminder_date,
+    ]);
+    expect(await db.item.count({ where: { status: "draft" } })).toBe(13);
+  });
+
+  test("range Flags show on the card", async () => {
+    const t = setup({ reader: reading({ name: "เก่า", exp: "2024-01-01" }, { name: "ไกล", bbf: "2031-01-01" }) });
+    await send(t.app, imageEvent(1));
+    await t.elapse();
+    const card = t.replies[0]!.messages[0] as unknown as Carousel;
+    expect(card.contents.contents.map((b) => texts(b).at(-1))).toEqual([copy.flag.too_old, copy.flag.too_far]);
+  });
+
+  test("an expired reply token falls back to one push", async () => {
+    const expired = new HTTPFetchError("400", {
+      status: 400,
+      statusText: "Bad Request",
+      headers: new Headers(),
+      body: '{"message":"Invalid reply token"}',
+    });
+    const t = setup({ replyError: expired, reader: reading({ name: "a", exp: "2027-01-01" }) });
+    await send(t.app, imageEvent(1));
+    await t.elapse();
+    expect(t.pushes).toHaveLength(1);
+    expect(t.pushes[0]!.to).toBe("U1234abcd");
+    expect(t.pushes[0]!.messages[0]!.type).toBe("flex");
+  });
+
+  test("no Items found, or the reader failing, gets a gentle reply instead of silence", async () => {
+    const empty = setup();
+    await send(empty.app, imageEvent(1));
+    await empty.elapse();
+    expect(empty.replies[0]!.messages).toEqual([{ type: "text", text: copy.noItems }]);
+
+    const failing = setup({
+      reader: async () => {
+        throw new Error("boom");
+      },
+    });
+    await send(failing.app, imageEvent(2));
+    await failing.elapse();
+    expect(failing.replies[0]!.messages).toEqual([{ type: "text", text: copy.readFailed }]);
+  });
+
+  test("a sender with no User yet (followed before Pukpui tracked follows) gets one created", async () => {
+    const t = setup({ reader: reading({ name: "a", exp: "2027-01-01" }) });
+    await send(t.app, imageEvent(1));
+    await t.elapse();
+    const users = await lineUsers();
+    expect(users).toHaveLength(1);
+    expect(users[0]!.profile).not.toBeNull();
+    expect(await db.item.count({ where: { userId: users[0]!.id } })).toBe(1);
   });
 });
