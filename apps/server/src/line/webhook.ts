@@ -2,6 +2,7 @@ import { validateSignature, type webhook } from "@line/bot-sdk";
 import { Hono } from "hono";
 import type { Deps } from "../app";
 import { byLineUser } from "../auth";
+import { textCommand } from "../commands";
 import { copy } from "../copy";
 import { cardAction } from "./actions";
 import { photoIntake } from "./photo-batch";
@@ -36,10 +37,11 @@ export const lineWebhook = (deps: Deps) => {
           replyToken: event.replyToken,
           messages: [typeof reply === "string" ? { type: "text", text: reply } : reply],
         });
-      } else if (event.type === "message" && event.message.type === "text" && event.replyToken) {
+      } else if (event.type === "message" && event.message.type === "text" && event.replyToken && lineUserId) {
+        const reply = await textCommand(deps, lineUserId, event.message.text);
         await deps.line.replyMessage({
           replyToken: event.replyToken,
-          messages: [{ type: "text", text: copy.placeholder }],
+          messages: [typeof reply === "string" ? { type: "text", text: reply } : reply],
         });
       }
     }
