@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** done (phone sign-off pending: date picker)
+**Status:** ready-for-agent
 
 - [x] "Save all" turns the batch's drafts into active Items and replies with confirmation copy — a separate Flex message after the carousels (`a=save&b=<batchId>`); batch `read → saved`, drafts `→ active`, reply `copy.saved(n)` (or `nothingToSave` if every draft was removed)
 - [x] Remove drops one draft; date picker sets that draft's Reminder Date — bubble footer: `datetimepicker` (mode `date`, `initial` = Reminder Date, `a=date&i=<itemId>`; date read from `postback.params.date`) and Remove (`a=remove&i=<itemId>`). The card is not re-rendered; the reply names the new date
