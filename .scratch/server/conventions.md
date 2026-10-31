@@ -105,6 +105,8 @@ Each ticket that changes chat behaviour ends with the agent chatting with the de
     - What works: in `page.evaluate`, replace `window.showOpenFilePicker` with an async function. It returns `{ kind: "file", name, getFile: async () => new File([bytes], name, { type: "image/jpeg" }) }` per photo, with the bytes passed in as base64. Then click the paperclip.
     - The extension sends the photos as albums: image sets of at most 10.
     - Resize the JPEG copies first (`sips -Z 1600`) to keep the payload small.
+  - Card buttons (found in ticket 04): postback buttons work with `page.mouse.click()`. The reply does not always appear until the page is reloaded (`page.reload()`).
+    - A `datetimepicker` button opens a separate "Choose a date" popup tab (`popup.html`); adopt it from `task.tabs()`. Its Done sends the postback without `params`, so date changes cannot be checked through the extension; use the phone.
 
 ## Deployment
 

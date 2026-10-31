@@ -9,6 +9,7 @@ import { thaiDate } from "./card";
  * this LINE user, so a repeated or stale tap matches nothing and gets the no-op reply.
  */
 export async function cardAction(deps: Deps, lineUserId: string, postback: webhook.PostbackContent): Promise<string> {
+  console.log(JSON.stringify({ event: "postback", lineUserId, ...postback }));
   const p = new URLSearchParams(postback.data);
   const mine = byLineUser(lineUserId);
   const draft = { id: p.get("i") ?? "", status: "draft", ...mine };
