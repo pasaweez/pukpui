@@ -6,7 +6,9 @@ import { interpret } from "../label-reader/interpret";
 import { confirmationMessages } from "./card";
 import { lineUser } from "./users";
 
-export const QUIET_MS = 3_000; // no image set: the batch closes 3 s after the last photo
+// The batch closes 3 s after the last photo, or after the last image set completes: the LINE extension
+// sends a large upload as several image sets of ≤10, and they belong to one Photo Batch.
+export const QUIET_MS = 3_000;
 // ponytail: an image set that never completes (a photo failed to upload) still closes, just later.
 export const INCOMPLETE_SET_MS = 30_000;
 const MESSAGES_PER_REQUEST = 5; // LINE reply/push limit
@@ -23,7 +25,7 @@ export function photoIntake(deps: Deps) {
     const set = message.imageSet;
     batch.photos.push({ messageId: message.id, replyToken, setId: set?.id, index: set?.index });
     const complete = set?.total && batch.photos.filter((p) => p.setId === set.id).length >= set.total;
-    const ms = complete ? 0 : set ? INCOMPLETE_SET_MS : QUIET_MS;
+    const ms = set && !complete ? INCOMPLETE_SET_MS : QUIET_MS;
     batch.cancel = deps.schedule(async () => {
       pending.delete(lineUserId);
       await readBatch(deps, lineUserId, batch.photos);
@@ -33,8 +35,12 @@ export function photoIntake(deps: Deps) {
 }
 
 async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
-  // Webhook events can arrive out of order; the image-set index is the order the User picked.
-  const photos = arrived.toSorted((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  // Webhook events can arrive out of order; the image-set index is the order the User picked within a set.
+  // ponytail: sets are kept in the order their first photo arrived (no set-to-set order is given).
+  const sets = [...new Set(arrived.map((p) => p.setId))];
+  const photos = arrived.toSorted(
+    (a, b) => sets.indexOf(a.setId) - sets.indexOf(b.setId) || (a.index ?? 0) - (b.index ?? 0),
+  );
   const replyToken = arrived.at(-1)!.replyToken;
   try {
     // Cosmetic: a failed loading animation must not cost the card.
