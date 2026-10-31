@@ -11,4 +11,4 @@
 - [x] More Items than fit in one reply (5 messages × 12 bubbles, minus the count line) end with a text line saying how many more there are (done: ≤48 Items → count + 4 carousels; more → count + 3 carousels of 12 + `copy.allMore`)
 - [x] Empty list gets a friendly Thai reply pointing to sending photos (done: `copy.nothingYet`)
 - [x] Webhook-seam tests with a fake parser: count + order, overflow line, empty list (done: "list all" in `webhook.test.ts`)
-- [ ] Live chat check (agent-run, per `conventions.md`): type "มีของกี่ชิ้นแล้ว" and "ดูของทั้งหมด"; see the count and the cards
+- [x] Live chat check (agent-run, per `conventions.md`): type "มีของกี่ชิ้นแล้ว" and "ดูของทั้งหมด"; see the count and the cards (done: both typed messages → list_all; reply "ตอนนี้มีของในรายการ 1 อย่างน้า…" + the Tatua reminder bubble with photo, "อีก 150 วัน", หมดแล้ว / เตือนพรุ่งนี้)
