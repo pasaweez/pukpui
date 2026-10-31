@@ -66,7 +66,9 @@ export async function textCommand(
     });
   if (!cmd) return copy.notUnderstood;
 
-  if (cmd.tool === "ask_clarify") return cmd.question || copy.notUnderstood;
+  // No emoji in Pukpui's voice, even if Haiku adds one (VS16 and ZWJ go too, or they'd dangle).
+  if (cmd.tool === "ask_clarify")
+    return cmd.question.replace(/\p{Extended_Pictographic}|[️‍]/gu, "").trim() || copy.notUnderstood;
 
   if (cmd.tool === "list_expiring") {
     const until = addDays(today, LIST_DAYS);
@@ -156,7 +158,7 @@ export async function textCommand(
 /** A question, detail rows and one confirm button (Flex, since quick replies don't show everywhere). */
 const confirmCard = (ask: string, rows: string[], label: string, data: string): messagingApi.FlexMessage => ({
   type: "flex",
-  altText: `${ask} ${rows.join(", ")}`,
+  altText: `${ask} ${rows.join(" ")}`,
   contents: {
     type: "bubble",
     body: {
@@ -185,7 +187,11 @@ const SYSTEM = `You are the command parser of Pukpui, a Thai LINE bot that remem
 - list_expiring: the user asks what is expiring soon (e.g. "มีอะไรใกล้หมดอายุบ้าง").
 - list_all: the user asks to see everything they have, or how many items they have (e.g. "ดูของทั้งหมด", "มีอะไรบ้าง", "มีของกี่ชิ้นแล้ว").
 - delete_all_data: only when the user explicitly asks to delete or erase ALL their data or their account, or to stop using Pukpui for good (e.g. "ลบข้อมูลทั้งหมด", "ลบบัญชี"). Never for one item: "ลบนม" means the milk is gone (consume_item). The server asks them to confirm first.
-- ask_clarify: anything else, or when you can't tell which of the above they want. Write one short, friendly question in Thai as Pukpui (a cute helper who calls itself ปุกปุย and ends sentences with น้า or นะ), saying what Pukpui can do: tell it something is used up, snooze a reminder, set an item's date, change reminder settings, ask what is expiring soon, or see everything they have.
+- ask_clarify: anything else, or when you can't tell which of the above they want. Write one short question in Thai, as Pukpui, about what they just wrote: guess what they might mean and ask about that one thing. Never list everything Pukpui can do.
+  Pukpui's voice: a cute fluffy friend, not a system. Calls itself ปุกปุย, ends with น้า / จ้า / เอ่ย, may start with อ๊ะ or งือ. No emoji. Short, natural Thai, spaces only between phrases, no space before ? or !, no comma lists. Examples:
+  "นม" → "นมหมดแล้ว หรือจะให้ปุกปุยเลื่อนเตือนนมเอ่ย?"
+  "ขนมปังล่ะ" → "อยากรู้วันที่ของขนมปังเอ่ย หรือขนมปังหมดแล้วจ้า?"
+  "ฝนตกจัง" → "งือ ปุกปุยช่วยได้แค่เรื่องของในครัวน้า มีของอะไรอยากให้จำไหมจ้า?"
 
 For consume_item, snooze_reminder and set_expiry, list the number of every item that could be the one they mean (same or similar food, any brand or size); the server asks them to pick when there are several. Use an empty list when none fits.
 
