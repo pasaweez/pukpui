@@ -1,7 +1,11 @@
 // Photos live in MinIO (bucket `photos`): originals/<userId>/<batchId>/<imageId>.<ext> and thumbs/<userId>/<barcode>.jpg;
 // a lifecycle rule (compose.yaml minio-init) expires originals/ after 30 days.
-export const createStorage = (o: { endpoint: string; accessKeyId: string; secretAccessKey: string; bucket: string }) =>
-  new Bun.S3Client(o);
+export const createStorage = (config: {
+  endpoint: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+}) => new Bun.S3Client(config);
 
 export type Storage = Pick<Bun.S3Client, "write" | "list" | "delete">;
 
@@ -10,7 +14,7 @@ export async function deletePrefix(storage: Storage, prefix: string) {
   let continuationToken: string | undefined;
   do {
     const page = await storage.list({ prefix, continuationToken });
-    await Promise.all((page.contents ?? []).map((o) => storage.delete(o.key)));
+    await Promise.all((page.contents ?? []).map((obj) => storage.delete(obj.key)));
     continuationToken = page.isTruncated ? page.nextContinuationToken : undefined;
   } while (continuationToken);
 }

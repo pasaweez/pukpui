@@ -3,9 +3,14 @@ import { z } from "zod";
 import type { Deps } from "../app";
 import { byLineUser } from "../auth";
 import { copy } from "../copy";
-import { bangkok } from "../reminders/tick";
+import { addDays, bangkok, isoDay, thaiDate } from "../dates";
 import { deletePrefix } from "../storage";
-import { thaiDate } from "./card";
+
+type Action = "save" | "delete_all" | "used" | "undo" | "snooze" | "expiry" | "settings" | "remove" | "date";
+
+/** Postback data as `cardAction` parses it: `a=<action>&k=v…`, undefined params left out. Old cards in chats still send this exact form. */
+export const postbackData = (action: Action, params: Record<string, string | number | undefined>) =>
+  [`a=${action}`, ...Object.entries(params).flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${v}`]))].join("&");
 
 /** Profile settings a typed command may change; the same check guards the confirm postback's params. */
 export const settingsSchema = z.object({
@@ -47,12 +52,12 @@ export async function cardAction(
   postback: webhook.PostbackContent,
 ): Promise<string | messagingApi.TextMessage> {
   console.log(JSON.stringify({ event: "postback", lineUserId, ...postback }));
-  const p = new URLSearchParams(postback.data);
+  const params = new URLSearchParams(postback.data);
   const mine = byLineUser(lineUserId);
-  const draft = { id: p.get("i") ?? "", status: "draft", ...mine };
+  const draftWhere = { id: params.get("i") ?? "", status: "draft", ...mine };
 
-  if (p.get("a") === "save") {
-    const batchId = p.get("b") ?? "";
+  if (params.get("a") === "save") {
+    const batchId = params.get("b") ?? "";
     const batch = await deps.db.photoBatch.updateMany({
       where: { id: batchId, status: "read", ...mine },
       data: { status: "saved" },
@@ -74,10 +79,10 @@ export async function cardAction(
     return count ? copy.saved(count) : copy.nothingToSave;
   }
 
-  if (p.get("a") === "delete_all") {
+  if (params.get("a") === "delete_all") {
     // Only the User the card was made for, still linked to this LINE user; a stale or foreign tap finds nobody.
     const user = await deps.db.user.findFirst({
-      where: { id: p.get("u") ?? "", ...byLineUser(lineUserId).user },
+      where: { id: params.get("u") ?? "", ...byLineUser(lineUserId).user },
       select: { id: true },
     });
     if (!user) return copy.noop;
@@ -89,7 +94,7 @@ export async function cardAction(
     return copy.deletedAll;
   }
 
-  const id = p.get("i") ?? "";
+  const id = params.get("i") ?? "";
   // used / undo take one id or several (comma-separated: a typed command's "all of them" choice).
   const ids = { in: id.split(",") };
   const names = async (status: string) =>
@@ -100,7 +105,7 @@ export async function cardAction(
         select: { name: true },
       })
     ).map((it) => it.name);
-  if (p.get("a") === "used") {
+  if (params.get("a") === "used") {
     const used = await names("active");
     const { count } = await deps.db.item.updateMany({
       where: { id: ids, status: "active", ...mine },
@@ -111,11 +116,13 @@ export async function cardAction(
       type: "text",
       text: copy.consumed(used.join(", ")),
       quickReply: {
-        items: [{ type: "action", action: { type: "postback", label: copy.undo, data: `a=undo&i=${id}` } }],
+        items: [
+          { type: "action", action: { type: "postback", label: copy.undo, data: postbackData("undo", { i: id }) } },
+        ],
       },
     };
   }
-  if (p.get("a") === "undo") {
+  if (params.get("a") === "undo") {
     const back = await names("consumed");
     const { count } = await deps.db.item.updateMany({
       where: { id: ids, status: "consumed", ...mine },
@@ -123,15 +130,15 @@ export async function cardAction(
     });
     return count && back.length ? copy.undone(back.join(", ")) : copy.noop;
   }
-  if (p.get("a") === "snooze" || p.get("a") === "expiry") {
+  if (params.get("a") === "snooze" || params.get("a") === "expiry") {
     // Card tap: snooze to tomorrow. Typed command: the given date (snooze, or a new Reminder Date that ends a snooze).
-    const date = p.has("d")
-      ? dateParam(p.get("d"))
-      : p.get("a") === "snooze"
-        ? new Date(bangkok(deps.now()).today.getTime() + 86_400_000)
+    const date = params.has("d")
+      ? dateParam(params.get("d"))
+      : params.get("a") === "snooze"
+        ? addDays(bangkok(deps.now()).today, 1)
         : null;
     if (!date) return copy.noop;
-    const field = p.get("a") === "snooze" ? "snoozeUntil" : "reminderDate";
+    const field = params.get("a") === "snooze" ? "snoozeUntil" : "reminderDate";
     const where = {
       id: ids,
       status: "active",
@@ -146,29 +153,29 @@ export async function cardAction(
       data: field === "snoozeUntil" ? { snoozeUntil: date } : { reminderDate: date, snoozeUntil: null, ...userDate },
     });
     if (!count || !changed.length) return copy.noop;
-    const day = thaiDate(date.toISOString().slice(0, 10));
+    const day = thaiDate(isoDay(date));
     if (field === "reminderDate") return copy.expirySet(changed.join(", "), day);
-    return p.has("d") ? copy.snoozedUntil(changed.join(", "), day) : copy.snoozed(changed.join(", "));
+    return params.has("d") ? copy.snoozedUntil(changed.join(", "), day) : copy.snoozed(changed.join(", "));
   }
-  if (p.get("a") === "settings") {
+  if (params.get("a") === "settings") {
     const parsed = settingsSchema.safeParse({
-      advanceDays: p.has("n") ? Number(p.get("n")) : undefined,
-      remindAt: p.get("t") ?? undefined,
+      advanceDays: params.has("n") ? Number(params.get("n")) : undefined,
+      remindAt: params.get("t") ?? undefined,
     });
     if (!parsed.success || !settingRows(parsed.data).length) return copy.noop;
     const { count } = await deps.db.profile.updateMany({ where: { ...mine, NOT: parsed.data }, data: parsed.data });
     return count ? copy.settingsSaved(settingRows(parsed.data)) : copy.noop;
   }
 
-  const item = await deps.db.item.findFirst({ where: draft, select: { name: true } });
+  const item = await deps.db.item.findFirst({ where: draftWhere, select: { name: true } });
   const date = postback.params?.date;
-  if (p.get("a") === "remove") {
-    const { count } = await deps.db.item.updateMany({ where: draft, data: { status: "removed" } });
+  if (params.get("a") === "remove") {
+    const { count } = await deps.db.item.updateMany({ where: draftWhere, data: { status: "removed" } });
     return count && item ? copy.removed(item.name) : copy.noop;
   }
-  if (p.get("a") === "date" && date) {
+  if (params.get("a") === "date" && date) {
     const { count } = await deps.db.item.updateMany({
-      where: draft,
+      where: draftWhere,
       data: { reminderDate: new Date(`${date}T00:00:00Z`), ...userDate },
     });
     return count && item ? copy.dateChanged(item.name, thaiDate(date)) : copy.noop;

@@ -1,3 +1,4 @@
+import { addDays, isoDay as iso } from "../dates";
 import type { RawItem, RawOutput, ShelfLife } from "./read";
 
 export type Flag =
@@ -17,7 +18,6 @@ export type Item = RawItem & {
   notes: Note[];
 };
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m is 1-based
 
 /** Parses YYYY-MM-DD or YYYY-MM (to first or last day). Invalid → null. Buddhist Era years → CE. */
@@ -42,7 +42,7 @@ function addMonths(d: Date, n: number): Date {
 }
 
 function add(d: Date, { amount, unit }: ShelfLife): Date {
-  if (unit === "day") return new Date(d.getTime() + amount * 86_400_000);
+  if (unit === "day") return addDays(d, amount);
   return addMonths(d, unit === "month" ? amount : amount * 12);
 }
 

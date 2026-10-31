@@ -1,20 +1,14 @@
 import type { messagingApi } from "@line/bot-sdk";
 import type { Deps } from "../app";
 import { copy } from "../copy";
-import { BUBBLES_PER_CAROUSEL, thaiDate } from "../line/card";
-
-const DAY = 86_400_000;
-
-/** Asia/Bangkok (UTC+7, no DST): today's date as a UTC-midnight Date, plus HH:MM. */
-export const bangkok = (now: Date) => {
-  const iso = new Date(now.getTime() + 7 * 3_600_000).toISOString();
-  return { today: new Date(`${iso.slice(0, 10)}T00:00:00Z`), hhmm: iso.slice(11, 16) };
-};
+import { addDays, bangkok, daysBetween, isoDay, thaiDate } from "../dates";
+import { postbackData } from "../line/actions";
+import { BUBBLES_PER_CAROUSEL, carousels } from "../line/card";
 
 type Due = { id: string; name: string; reminderDate: Date | null; reminderSource: string | null };
 
 function bubble(it: Due, today: Date): messagingApi.FlexBubble {
-  const iso = it.reminderDate?.toISOString().slice(0, 10);
+  const iso = it.reminderDate && isoDay(it.reminderDate);
   const source = copy.source[it.reminderSource as keyof typeof copy.source];
   return {
     type: "bubble",
@@ -30,7 +24,7 @@ function bubble(it: Due, today: Date): messagingApi.FlexBubble {
           ? [
               {
                 type: "text" as const,
-                text: copy.daysLeft(Math.round((it.reminderDate.getTime() - today.getTime()) / DAY)),
+                text: copy.daysLeft(daysBetween(today, it.reminderDate)),
                 size: "xs" as const,
                 color: "#A14A06",
                 wrap: true,
@@ -48,13 +42,13 @@ function bubble(it: Due, today: Date): messagingApi.FlexBubble {
           type: "button",
           style: "primary",
           height: "sm",
-          action: { type: "postback", label: copy.usedUp, data: `a=used&i=${it.id}` },
+          action: { type: "postback", label: copy.usedUp, data: postbackData("used", { i: it.id }) },
         },
         {
           type: "button",
           style: "secondary",
           height: "sm",
-          action: { type: "postback", label: copy.snoozeTomorrow, data: `a=snooze&i=${it.id}` },
+          action: { type: "postback", label: copy.snoozeTomorrow, data: postbackData("snooze", { i: it.id }) },
         },
       ],
     },
@@ -83,7 +77,7 @@ export async function remindTick(deps: Pick<Deps, "db" | "line" | "now">) {
           userId: p.userId,
           status: "active",
           OR: [
-            { snoozeUntil: null, reminderDate: { lte: new Date(today.getTime() + p.advanceDays * DAY) } },
+            { snoozeUntil: null, reminderDate: { lte: addDays(today, p.advanceDays) } },
             { snoozeUntil: { lte: today } },
           ],
         },
@@ -99,17 +93,10 @@ export async function remindTick(deps: Pick<Deps, "db" | "line" | "now">) {
           throw e;
         });
       if (!row || !due.length) continue;
-      const messages: messagingApi.Message[] = [];
-      for (let i = 0; i < due.length; i += BUBBLES_PER_CAROUSEL) {
-        messages.push({
-          type: "flex",
-          altText: copy.reminderAlt(due.length),
-          contents: {
-            type: "carousel",
-            contents: due.slice(i, i + BUBBLES_PER_CAROUSEL).map((it) => bubble(it, today)),
-          },
-        });
-      }
+      const messages = carousels(
+        copy.reminderAlt(due.length),
+        due.map((it) => bubble(it, today)),
+      );
       // A failed push is not retried: the row already exists, and a double push is worse than a missed one.
       const sent = await deps.line.pushMessage({ to, messages });
       await deps.db.reminder.update({ where: { id: row.id }, data: { lineMessageId: sent.sentMessages[0]?.id } });

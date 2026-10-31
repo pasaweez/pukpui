@@ -1,12 +1,12 @@
 import { LineBotClient } from "@line/bot-sdk";
 import { createApp } from "./app";
 import { createAuth } from "./auth";
-import { createCommandParser } from "./commands";
 import { createDb } from "./db";
 import { parseEnv } from "./env";
 import { createLabelReader } from "./label-reader/read";
 import { remindTick } from "./reminders/tick";
-import { createEstimator } from "./shelf-life";
+import { createEstimator } from "./label-reader/shelf-life";
+import { createCommandParser } from "./line/commands";
 import { createStorage } from "./storage";
 
 let env: ReturnType<typeof parseEnv>;

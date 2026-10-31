@@ -1,10 +1,10 @@
 import type { LineBotClient } from "@line/bot-sdk";
 import { Hono } from "hono";
 import type { Auth } from "./auth";
-import type { CommandParser } from "./commands";
 import type { Db } from "./db";
 import type { LabelReader } from "./label-reader/read";
-import type { Estimator } from "./shelf-life";
+import type { Estimator } from "./label-reader/shelf-life";
+import type { CommandParser } from "./line/commands";
 import { lineWebhook } from "./line/webhook";
 import type { Storage } from "./storage";
 
