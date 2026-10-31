@@ -150,8 +150,8 @@ Every reply uses a reply token; push is used only for the one daily reminder per
   - Originals also expire through a 30-day bucket lifecycle rule.
 - **Review log (ticket 18).**
   - Privacy: photos of Items whose date Pukpui could not find or label (Flag `no_reminder_date` or `unlabeled_date`) are kept for tuning the label-reader prompt until the User deletes their data. Only the Operator can reach them (MinIO credentials); nothing is public.
-  - MinIO `review/<userId>/<batchId>/`: those Items' original photos and one `case.json` keyed by Item id (prompt version, raw reader output, barcode hints, Flags, read time; no LINE user id or name). Not under the 30-day rule. A date the User sets later (picker or typed) is added as `expected_reminder_date`. A merged batch replaces the old batch's case. Delete-all removes `review/<userId>/`.
-  - One `review_case` log line per Item (Flags, prompt version).
+  - The case lives in Postgres: `items.read_flags` (Flags at read time; a date fix clears `flags`, not this), `prompt_version`, `raw_text`, date fields, `images`; the User's fix is `reminder_date` with `reminder_source = "user"`.
+  - MinIO `review/<userId>/<batchId>/<imageId>.jpg`: those Items' photos only, because `originals/` expires after 30 days. A merged batch deletes the old batch's review photos (the re-read copies its own). Delete-all removes `review/<userId>/`.
   - Estimated Items (fresh food, no printed date) lose `no_reminder_date`, so they are not logged.
 
 **Schema** (Prisma; Better Auth tables untouched):
@@ -159,7 +159,7 @@ Every reply uses a reply token; push is used only for the one daily reminder per
 - profiles(user_id PK/FK, role, advance_days, remind_at, blocked_at)
 - photo_batches(id, user_id, status, photo keys, created_at)
 - items:
-  - Columns: id, user_id, batch_id, name, barcode, date fields (mfg, exp, bbf, shelf life), reminder_date, reminder_source, raw_text, confidence, flags, status (draft / active / consumed / removed), snooze_until, created_at.
+  - Columns: id, user_id, batch_id, name, barcode, date fields (mfg, exp, bbf, shelf life), reminder_date, reminder_source, raw_text, confidence, flags, read_flags (Flags at read time, never changed; ticket 18), prompt_version, status (draft / active / consumed / removed), snooze_until, created_at.
   - Keep each label date field separate as read, so a corrected Reminder Date can be traced.
 - barcodes(code PK, name, thumb_key)
 - reminders(id, user_id, date, item_ids, line_message_id; unique(user_id, date))

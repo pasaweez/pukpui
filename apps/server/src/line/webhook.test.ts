@@ -1,5 +1,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { HTTPFetchError, type messagingApi } from "@line/bot-sdk";
 import { createApp, type LineClient } from "../app";
@@ -10,6 +13,7 @@ import type { BarcodeHint } from "../label-reader/barcode";
 import type { LabelReader, RawItem } from "../label-reader/read";
 import type { Estimator } from "../label-reader/shelf-life";
 import { remindTick } from "../reminders/tick";
+import { exportReview } from "../../scripts/export-review";
 import type { CommandParser, ParserItem } from "./commands";
 import sharp from "sharp";
 import { prepareZXingModule, writeBarcode } from "zxing-wasm/writer";
@@ -101,10 +105,6 @@ function setup(
           arrayBuffer: async () => {
             if (!stored.has(key)) throw new Error("NoSuchKey");
             return stored.get(key);
-          },
-          text: async () => {
-            if (!stored.has(key)) throw new Error("NoSuchKey");
-            return String(stored.get(key));
           },
         }) as never,
       // ponytail: one page; the fake never truncates.
@@ -1393,7 +1393,7 @@ describe("Delete all my data", () => {
 });
 
 describe("Review log (photos where the date was missed)", () => {
-  test("a no-date or unlabeled-date Item writes its photos and case.json; a clean Item writes nothing; a date fix adds the expected date; delete-all removes it", async () => {
+  test("a no-date or unlabeled-date Item keeps read_flags and its photos; a date fix leaves read_flags; export fills the User's date once; delete-all removes the photos", async () => {
     const sauce = { name: "ซอส", images: [2], raw_text: "" };
     const tea = { name: "ชา", images: [3], unlabeled_dates: ["2027-01-06"], raw_text: "06.01.2027" };
     const t = setup({ photos, reader: reading({ name: "นมสด", images: [1], exp: "2026-11-05" }, sauce, tea) });
@@ -1401,41 +1401,39 @@ describe("Review log (photos where the date was missed)", () => {
     await t.elapse();
     const [user] = await lineUsers();
     const batch = (await db.photoBatch.findFirst({ include: { items: true } }))!;
-    const id = (name: string) => batch.items.find((it) => it.name === name)!.id;
+    const item = (name: string) => batch.items.find((it) => it.name === name)!;
     const prefix = `review/${user!.id}/${batch.id}/`;
-    const caseJson = () => JSON.parse(t.stored.get(`${prefix}case.json`) as string);
 
-    expect([...t.stored.keys()].filter((k) => k.startsWith("review/")).toSorted()).toEqual(
-      [`${prefix}2.jpg`, `${prefix}3.jpg`, `${prefix}case.json`].toSorted(),
-    );
+    expect([item("นมสด"), item("ซอส"), item("ชา")].map((it) => [it.readFlags, it.promptVersion])).toEqual([
+      [[], "v6"],
+      [["no_reminder_date"], "v6"],
+      [["unlabeled_date"], "v6"],
+    ]);
+    expect([...t.stored.keys()].filter((k) => k.startsWith("review/")).toSorted()).toEqual([
+      `${prefix}2.jpg`,
+      `${prefix}3.jpg`,
+    ]);
     expect(t.stored.get(`${prefix}2.jpg`)).toEqual(jpegs[1]);
-    expect(caseJson()).toEqual({
-      prompt_version: "v6",
-      read_at: now.toISOString(),
-      items: {
-        [id("ซอส")]: { raw: raw(sauce), hints: [], flags: ["no_reminder_date"] },
-        [id("ชา")]: { raw: raw(tea), hints: [], flags: ["unlabeled_date"] },
-      },
+
+    await send(t.app, postbackEvent(1, `a=date&i=${item("ซอส").id}`, { date: "2026-11-20" }));
+    const fixed = (await db.item.findUnique({ where: { id: item("ซอส").id } }))!;
+    expect([fixed.flags, fixed.readFlags]).toEqual([[], ["no_reminder_date"]]);
+
+    const fixtures = await mkdtemp(join(tmpdir(), "review-"));
+    const storage = { file: (k: string) => ({ arrayBuffer: async () => t.stored.get(k) }) } as never;
+    expect(await exportReview(db, storage, fixtures)).toEqual(["review-2026-10-31-1"]);
+    const dir = join(fixtures, "review-2026-10-31-1");
+    expect((await readdir(dir)).toSorted()).toEqual(["01.jpg", "02.jpg", "expected.draft.json", "items.json"]);
+    expect(await Bun.file(join(dir, "expected.draft.json")).json()).toMatchObject({
+      items: [
+        { name: "ซอส", images: [1], reminder_date: "2026-11-20" },
+        { name: "ชา", images: [2], reminder_date: null },
+      ],
     });
-    expect(t.stored.get(`${prefix}case.json`)).not.toContain("U1234abcd");
+    expect(await exportReview(db, storage, fixtures)).toEqual([]);
+    await rm(fixtures, { recursive: true });
 
-    // Card date picker and typed set-date both record the correction.
-    await send(t.app, postbackEvent(1, `a=date&i=${id("ซอส")}`, { date: "2026-11-20" }));
-    await send(t.app, postbackEvent(2, `a=expiry&i=${id("ชา")}&d=2570-01-07`));
-    expect(caseJson().items[id("ซอส")].expected_reminder_date).toBe("2026-11-20");
-    expect(caseJson().items[id("ชา")].expected_reminder_date).toBe("2027-01-07");
-    // The clean Item's fix writes nothing.
-    await send(t.app, postbackEvent(3, `a=date&i=${id("นมสด")}`, { date: "2026-11-10" }));
-    expect(Object.keys(caseJson().items)).toHaveLength(2);
-
-    await send(t.app, postbackEvent(4, `a=delete_all&u=${user!.id}`));
-    expect([...t.stored.keys()].filter((k) => k.startsWith("review/"))).toEqual([]);
-  });
-
-  test("a batch with only clean Items writes no review case", async () => {
-    const t = setup({ reader: reading({ name: "นมสด", exp: "2026-11-05" }) });
-    await send(t.app, imageEvent(1));
-    await t.elapse();
+    await send(t.app, postbackEvent(2, `a=delete_all&u=${user!.id}`));
     expect([...t.stored.keys()].filter((k) => k.startsWith("review/"))).toEqual([]);
   });
 });

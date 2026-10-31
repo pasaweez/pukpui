@@ -9,6 +9,8 @@ export type Flag =
   | "low_confidence"
   | "unlabeled_date"
   | "estimated";
+/** The date was missed: such Items' photos are kept for prompt tuning (review log, ticket 18). */
+export const REVIEW_FLAGS: Flag[] = ["no_reminder_date", "unlabeled_date"];
 /** Notes explain how a Reminder Date was filled in; unlike Flags they don't mean Pukpui is unsure. */
 export type Note = "month_end" | "remembered"; // remembered: name taken from barcode memory
 export type Item = RawItem & {

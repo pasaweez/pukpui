@@ -5,7 +5,6 @@ import { byLineUser } from "../auth";
 import { and, copy } from "../copy";
 import { addDays, bangkok, isoDay, thaiDate } from "../dates";
 import { deletePrefix } from "../storage";
-import { addCorrections } from "./review";
 
 type Action = "delete_all" | "used" | "undo" | "snooze" | "expiry" | "settings" | "remove" | "date";
 
@@ -126,23 +125,16 @@ export async function cardAction(
       ...mine,
       OR: [{ [field]: null }, { [field]: { not: date } }],
     };
-    const rows = await deps.db.item.findMany({
-      where,
-      orderBy: { reminderDate: "asc" },
-      select: { id: true, name: true, userId: true, batchId: true },
-    });
-    const changed = rows.map((it) => it.name);
+    const changed = (
+      await deps.db.item.findMany({ where, orderBy: { reminderDate: "asc" }, select: { name: true } })
+    ).map((it) => it.name);
     const { count } = await deps.db.item.updateMany({
       where,
       data: field === "snoozeUntil" ? { snoozeUntil: date } : { reminderDate: date, snoozeUntil: null, ...userDate },
     });
     if (!count || !changed.length) return copy.noop;
     const day = thaiDate(isoDay(date));
-    if (field === "reminderDate") {
-      // A fixed date on a review case is its ground truth.
-      await addCorrections(deps.storage, rows, isoDay(date)).catch((e) => console.warn("review correction failed", e));
-      return copy.expirySet(and(changed), day);
-    }
+    if (field === "reminderDate") return copy.expirySet(and(changed), day);
     return params.has("d") ? copy.snoozedUntil(and(changed), day) : copy.snoozed(and(changed));
   }
   if (params.get("a") === "settings") {
