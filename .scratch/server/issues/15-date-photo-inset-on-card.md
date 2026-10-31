@@ -13,3 +13,5 @@
 - [x] Reminder cards stay front-only (untouched)
 - [x] Webhook-seam tests: hero has the inset with the right photo; same-image and no-date cases; inset tap URL serves the image
 - [x] Live chat check (agent-run, per `conventions.md`): a fixture batch with separate front and date photos shows the inset; the date is readable after tapping (batch-006 photos 3-4, fitwin bar: front hero with the date panel inset bottom-right, white rounded border; "ควรบริโภคก่อน 9 ต.ค. 70" matches expected.json; tapping the inset opened the signed /api/photos/ date photo, 091027 readable; one read, $0.0093)
+
+**Later change (developer's request, with ticket 17):** the inset became a side-by-side hero: front photo on the left half, date photo on the right half, equal widths (two 2:3 images, same 4:3 overall); tapping the date half still opens the date photo full size. No separate date photo: the single full-width front, as before.
