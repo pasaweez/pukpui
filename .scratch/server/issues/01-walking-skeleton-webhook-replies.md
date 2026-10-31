@@ -6,10 +6,10 @@
 
 **Status:** ready-for-agent
 
-- [ ] Bun workspace with Vite+ (`vp check` runs lint/format/typecheck); if `vp` cannot work with Bun workspaces, fall back to Turborepo and note why in `conventions.md`
-- [ ] Server starts only when every required env var is present; otherwise exits naming the missing one
-- [ ] Webhook rejects a bad or missing signature (401) and acknowledges valid requests (200)
-- [ ] A text message gets a reply via the reply token (placeholder copy in Pukpui voice)
-- [ ] Webhook-seam test: signed fake payload through `app.request()`, fake LINE client records the reply; bad signature rejected
+- [x] Bun workspace with Vite+ (`vp check` runs lint/format/typecheck); if `vp` cannot work with Bun workspaces, fall back to Turborepo and note why in `conventions.md`
+- [x] Server starts only when every required env var is present; otherwise exits naming the missing one
+- [x] Webhook rejects a bad or missing signature (401) and acknowledges valid requests (200)
+- [x] A text message gets a reply via the reply token (placeholder copy in Pukpui voice)
+- [x] Webhook-seam test: signed fake payload through `app.request()`, fake LINE client records the reply; bad signature rejected
 - [ ] Manual: Tailscale Funnel exposes the dev server; webhook URL set and verified in the OA manager for `@147mgygl` only; a typed message gets the reply on a real phone
 - [ ] Live chat check (agent-run, per `conventions.md`): send a text to ปุกปุย [DEV] from the LINE extension in ego-browser and see our server's reply

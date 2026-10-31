@@ -1,0 +1,16 @@
+import { z } from "zod";
+
+const schema = z.object({
+  LINE_CHANNEL_SECRET: z.string().min(1),
+  LINE_CHANNEL_ACCESS_TOKEN: z.string().min(1),
+  PORT: z.coerce.number().default(3000),
+});
+
+export function parseEnv(source: Record<string, string | undefined>) {
+  const result = schema.safeParse(source);
+  if (!result.success) {
+    const names = result.error.issues.map((i) => i.path.join("."));
+    throw new Error(`Missing or invalid env: ${names.join(", ")}`);
+  }
+  return result.data;
+}

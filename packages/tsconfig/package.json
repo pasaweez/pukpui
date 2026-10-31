@@ -1,0 +1,7 @@
+{
+  "name": "@pukpui/tsconfig",
+  "private": true,
+  "files": [
+    "base.json"
+  ]
+}

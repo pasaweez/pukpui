@@ -1,0 +1,17 @@
+{
+  "name": "pukpui",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "check": "vp check",
+    "dev": "bun --filter @pukpui/server dev",
+    "test": "bun --filter '*' test"
+  },
+  "devDependencies": {
+    "vite-plus": "^1.4.0"
+  }
+}
