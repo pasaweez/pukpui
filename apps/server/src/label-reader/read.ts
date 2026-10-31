@@ -3,9 +3,9 @@ import sharp from "sharp";
 import { anthropic, logUsage, SONNET } from "../claude";
 import type { BarcodeHint } from "./barcode";
 
-// Copied from spike/label-reader/src/read.ts (prompt v4; v5 adds front_image and date_image). Spike-only parts (cache, budget, CLI, batch runner) dropped.
+// Copied from spike/label-reader/src/read.ts (prompt v4; v5 adds front_image and date_image; v6 adds the "BF" marker). Spike-only parts (cache, budget, CLI, batch runner) dropped.
 
-export const PROMPT_VERSION = "v5";
+export const PROMPT_VERSION = "v6";
 const LONG_EDGE = 1024;
 
 export const SYSTEM = `You read product labels on kitchen items (inside and outside the fridge) from a Photo Batch: photos a Thai user sent at once. Photos are numbered by the "[image N]" marker before each one. Several photos may show the same product (front, back, lid, bottom), in any order.
@@ -17,7 +17,7 @@ For each item:
 - mfg / exp / bbf: dates by the marker printed next to them.
   - MFG: "MFG", "MFD", "ผลิต", "วันผลิต", "P".
   - EXP: "EXP", "หมดอายุ", "วันหมดอายุ", "E".
-  - BBF (any best-before date): "BBF", "BB", "BBD", "BBE", "Best before", "Best before end", "Best by", "Best if used by", "ควรบริโภคก่อน", "賞味期限".
+  - BBF (any best-before date): "BBF", "BF", "BB", "BBD", "BBE", "Best before", "Best before end", "Best by", "Best if used by", "ควรบริโภคก่อน", "賞味期限".
   - Write as YYYY-MM-DD. If the label has only month and year, write YYYY-MM. Do not invent a day.
   - Thai labels usually print day first (DD/MM/YY). Use month names or impossible values (>12) to resolve order when present.
   - Buddhist Era years: 4-digit years above 2400 are BE; subtract 543. Two-digit years 50-99 are BE (25YY); 00-49 are CE (20YY).
