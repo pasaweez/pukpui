@@ -3,16 +3,18 @@ import type { Deps } from "../app";
 import { copy } from "../copy";
 import { addDays, bangkok, daysBetween, isoDay, thaiDate } from "../dates";
 import { postbackData } from "../line/actions";
-import { BUBBLES_PER_CAROUSEL, carousels } from "../line/card";
+import { BUBBLES_PER_CAROUSEL, carousels, hero } from "../line/card";
+import { photoUrl } from "../photos";
 
 type Due = { id: string; name: string; reminderDate: Date | null; reminderSource: string | null };
 
-function bubble(it: Due, today: Date): messagingApi.FlexBubble {
+function bubble(it: Due, today: Date, photo: string | null): messagingApi.FlexBubble {
   const iso = it.reminderDate && isoDay(it.reminderDate);
   const source = copy.source[it.reminderSource as keyof typeof copy.source];
   return {
     type: "bubble",
     size: "kilo",
+    ...(photo ? { hero: hero(photo) } : {}),
     body: {
       type: "box",
       layout: "vertical",
@@ -61,7 +63,7 @@ function bubble(it: Due, today: Date): messagingApi.FlexBubble {
  * or a restart can never push again), then one push if anything is due. A day with nothing due still gets a row
  * (empty item_ids, no push), so an Item saved later that day waits for tomorrow instead of a mid-day push.
  */
-export async function remindTick(deps: Pick<Deps, "db" | "line" | "now">) {
+export async function remindTick(deps: Pick<Deps, "db" | "line" | "now" | "publicUrl" | "photoSecret">) {
   const { today, hhmm } = bangkok(deps.now());
   const profiles = await deps.db.profile.findMany({
     where: { blockedAt: null, remindAt: { lte: hhmm }, user: { reminders: { none: { date: today } } } },
@@ -84,7 +86,7 @@ export async function remindTick(deps: Pick<Deps, "db" | "line" | "now">) {
         orderBy: [{ reminderDate: { sort: "asc", nulls: "last" } }, { name: "asc" }],
         // ponytail: one push holds 5 messages, so at most 5 carousels of 12; the rest come tomorrow.
         take: 5 * BUBBLES_PER_CAROUSEL,
-        select: { id: true, name: true, reminderDate: true, reminderSource: true },
+        select: { id: true, name: true, reminderDate: true, reminderSource: true, thumbKey: true },
       });
       const row = await deps.db.reminder
         .create({ data: { userId: p.userId, date: today, itemIds: due.map((it) => it.id) } })
@@ -95,7 +97,7 @@ export async function remindTick(deps: Pick<Deps, "db" | "line" | "now">) {
       if (!row || !due.length) continue;
       const messages = carousels(
         copy.reminderAlt(due.length),
-        due.map((it) => bubble(it, today)),
+        due.map((it) => bubble(it, today, it.thumbKey && photoUrl(deps, it.thumbKey))),
       );
       // A failed push is not retried: the row already exists, and a double push is worse than a missed one.
       const sent = await deps.line.pushMessage({ to, messages });

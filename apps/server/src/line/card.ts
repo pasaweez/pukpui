@@ -26,7 +26,16 @@ const small = (text: string, color: string): messagingApi.FlexText => ({
   wrap: true,
 });
 
-type Draft = Item & { id: string };
+/** Flex hero for an Item's thumbnail URL (HTTPS, JPEG, ≤1024 px: LINE Flex image limits, checked 2026-10-31). */
+export const hero = (url: string): messagingApi.FlexImage => ({
+  type: "image",
+  url,
+  size: "full",
+  aspectRatio: "4:3",
+  aspectMode: "cover",
+});
+
+type Draft = Item & { id: string; photo: string | null };
 
 function bubble(it: Draft, i: number, n: number): messagingApi.FlexBubble {
   const date =
@@ -36,6 +45,7 @@ function bubble(it: Draft, i: number, n: number): messagingApi.FlexBubble {
   return {
     type: "bubble",
     size: "kilo",
+    ...(it.photo ? { hero: hero(it.photo) } : {}),
     body: {
       type: "box",
       layout: "vertical",

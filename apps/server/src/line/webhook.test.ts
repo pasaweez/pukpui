@@ -19,6 +19,7 @@ const db = createDb("postgres://pukpui:pukpui@localhost:5432/pukpui_test");
 const auth = createAuth(db, { secret: "test-secret-test-secret-test-secret", baseURL: "http://localhost:3000" });
 const secret = "test-channel-secret";
 const now = new Date("2026-10-31T01:00:00Z");
+const photoDeps = { publicUrl: "https://pukpui.test", photoSecret: "test-secret-test-secret-test-secret" };
 
 /** Three tiny, distinct JPEGs standing in for LINE photo content. */
 const jpegs = await Promise.all(
@@ -88,11 +89,19 @@ function setup(
     },
     db,
     auth,
+    ...photoDeps,
     storage: {
       write: async (key, data) => {
         stored.set(key, data);
         return 0;
       },
+      file: (key) =>
+        ({
+          arrayBuffer: async () => {
+            if (!stored.has(key)) throw new Error("NoSuchKey");
+            return stored.get(key);
+          },
+        }) as never,
       // ponytail: one page; the fake never truncates.
       list: async (input) => ({
         contents: [...stored.keys()].filter((k) => k.startsWith(input?.prefix ?? "")).map((key) => ({ key })),
@@ -314,7 +323,7 @@ describe("Photo Batch", () => {
     const batch = batches[0]!;
     expect(batch.userId).toBe(user!.id);
     expect(batch.photoKeys).toEqual([1, 2, 3].map((i) => `originals/${user!.id}/${batch.id}/${i}.jpg`));
-    expect([...t.stored.keys()].toSorted()).toEqual(batch.photoKeys);
+    expect([...t.stored.keys()].filter((k) => k.startsWith("originals/")).toSorted()).toEqual(batch.photoKeys);
     expect(batch.items[0]).toMatchObject({
       userId: user!.id,
       name: "นมสด",
@@ -609,7 +618,7 @@ describe("Duplicate photos", () => {
     expect(t.read).toEqual([[jpegs[0], jpegs[1]]]);
     const batch = (await db.photoBatch.findFirst())!;
     expect(batch.photoKeys).toHaveLength(2);
-    expect(t.stored.size).toBe(2);
+    expect(t.stored.size).toBe(3); // 2 originals + 1 thumbnail
     expect(t.replies[0]!.replyToken).toBe("reply-3");
   });
 
@@ -677,6 +686,58 @@ describe("Barcode memory", () => {
     const repeat = await db.item.findFirstOrThrow({ where: { status: "draft" } });
     expect(repeat).toMatchObject({ name: "น้ำมันปลา Dr.PONG", barcode: code, thumbKey, notes: ["remembered"] });
     expect(t2.stored.has(thumbKey)).toBe(false); // the remembered front is reused, not replaced by the back
+  });
+});
+
+describe("Item photos", () => {
+  type Hero = { hero?: { type: string; url: string; size: string; aspectRatio: string; aspectMode: string } };
+  const heroPath = (b: object) => new URL((b as Hero).hero!.url).pathname;
+
+  test("each bubble shows its Item's front photo, served by the server; a tampered or unknown token gets 404", async () => {
+    const t = setup({
+      photos,
+      reader: reading(
+        { name: "นมสด", images: [2, 3], exp: "2026-11-02" },
+        { name: "ชีส", images: [], exp: "2026-11-03" },
+      ),
+    });
+    await send(t.app, imageEvent(1), imageEvent(2), imageEvent(3));
+    await t.elapse();
+    const [milk, cheese] = (t.replies[0]!.messages[0] as unknown as Carousel).contents.contents;
+    expect((milk as Hero).hero).toMatchObject({ type: "image", size: "full", aspectRatio: "4:3", aspectMode: "cover" });
+    expect((milk as Hero).hero!.url).toStartWith("https://pukpui.test/api/photos/");
+    expect((cheese as Hero).hero).toBeUndefined(); // no photo: today's layout
+
+    const res = await t.app.request(heroPath(milk!));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    const { dominant } = await sharp(Buffer.from(await res.arrayBuffer())).stats();
+    expect(dominant.g).toBeGreaterThan(200); // the first photo of the Item: jpegs[1] is green
+    const item = await db.item.findFirstOrThrow({ where: { name: "นมสด" } });
+    expect(item.thumbKey).toBe(`thumbs/${item.userId}/${item.id}.jpg`);
+
+    const path = heroPath(milk!);
+    const tampered = path.slice(0, -1) + (path.endsWith("A") ? "B" : "A");
+    expect((await t.app.request(tampered)).status).toBe(404);
+    expect((await t.app.request("/api/photos/nonsense")).status).toBe(404);
+    t.stored.delete(item.thumbKey!);
+    expect((await t.app.request(path)).status).toBe(404); // valid token, object gone
+
+    // The reminder card shows the same photo.
+    t.stored.set(item.thumbKey!, jpegs[1]);
+    const batch = await db.photoBatch.findFirstOrThrow();
+    await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
+    const pushes: Parameters<LineClient["pushMessage"]>[0][] = [];
+    await remindTick({
+      db,
+      ...photoDeps,
+      line: {
+        pushMessage: async (req: Parameters<LineClient["pushMessage"]>[0]) => (pushes.push(req), { sentMessages: [] }),
+      } as never,
+      now: () => now,
+    });
+    const reminder = (pushes[0]!.messages[0] as unknown as Carousel).contents.contents;
+    expect(reminder.map((b) => (b as Hero).hero && heroPath(b))).toEqual([path, undefined]);
   });
 });
 
@@ -904,7 +965,12 @@ describe("Typed commands", () => {
   /** One reminder tick at 08:00 Bangkok on `day`; returns the Item ids it decided on. */
   const remindOn = async (t: ReturnType<typeof setup>, day: string) => {
     const tickNow = new Date(`${day}T01:00:00Z`);
-    await remindTick({ db, line: { pushMessage: async () => ({ sentMessages: [] }) } as never, now: () => tickNow });
+    await remindTick({
+      db,
+      ...photoDeps,
+      line: { pushMessage: async () => ({ sentMessages: [] }) } as never,
+      now: () => tickNow,
+    });
     return (await db.reminder.findFirstOrThrow({ where: { date: new Date(`${day}T00:00:00Z`) } })).itemIds;
   };
 
@@ -1019,9 +1085,17 @@ describe("Delete all my data", () => {
     await send(t.app, imageEvent(1), imageEvent(2));
     await t.elapse();
     const [user] = await lineUsers();
+    const card = t.replies[0]!.messages[0] as unknown as { contents: { contents: { hero: { url: string } }[] } };
+    const hero = new URL(card.contents.contents[0]!.hero.url).pathname;
+    expect((await t.app.request(hero)).status).toBe(200);
     const batch = await db.photoBatch.findFirstOrThrow();
     await send(t.app, postbackEvent(1, `a=save&b=${batch.id}`));
-    await remindTick({ db, line: { pushMessage: async () => ({ sentMessages: [] }) } as never, now: () => now });
+    await remindTick({
+      db,
+      ...photoDeps,
+      line: { pushMessage: async () => ({ sentMessages: [] }) } as never,
+      now: () => now,
+    });
     // Another User, whose rows and photos must survive.
     await say(t, 0, "สวัสดี", "U9999");
     const other = (await lineUsers()).find((u) => u.accounts[0]!.accountId === "U9999")!;
@@ -1049,6 +1123,7 @@ describe("Delete all my data", () => {
     await send(t.app, postbackEvent(3, `a=delete_all&u=${user!.id}`));
     expect((last(t) as { text: string }).text).toBe(copy.deletedAll);
     expect(t.deleted.toSorted()).toEqual(mine.toSorted());
+    expect((await t.app.request(hero)).status).toBe(404); // the thumbnail went with the rest
     expect(await rows(user!.id)).toEqual([0, 0, 0, 0, 0, 0, 0]);
     expect(await rows(other.id)).toEqual([1, 1, 1, 0, 0, 0, 0]);
     expect(t.stored.has(`originals/${other.id}/b/1.jpg`)).toBe(true);

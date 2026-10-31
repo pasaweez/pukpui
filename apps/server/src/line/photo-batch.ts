@@ -6,6 +6,7 @@ import { addDays, bangkok, isoDay } from "../dates";
 import { readBarcodes } from "../label-reader/barcode";
 import { interpret } from "../label-reader/interpret";
 import { fridgeDays } from "../label-reader/shelf-life";
+import { photoUrl } from "../photos";
 import { confirmationMessages } from "./card";
 import { lineUser } from "./users";
 
@@ -120,8 +121,7 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
     const items = await Promise.all(
       read.map(async (it) => {
         const id = crypto.randomUUID();
-        if (!it.barcode) return { ...it, id, thumbKey: null };
-        const memory = known.find((k) => k.code === it.barcode);
+        const memory = it.barcode && known.find((k) => k.code === it.barcode);
         if (memory)
           return {
             ...it,
@@ -131,13 +131,14 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
             notes: [...it.notes, "remembered" as const],
           };
         // ponytail: the "front" is the Item's first photo with no barcode on it (the back usually carries the barcode).
-        // Written now so Save all needs no storage read; an unsaved card's thumbnail is overwritten next time.
+        // Written now so Save all needs no storage read; an unsaved barcode card's thumbnail is overwritten next time.
+        // ponytail: a never-saved draft's per-Item thumbnail stays in thumbs/ until delete-all (not under the 30-day rule).
         const front = bytes[(it.images.find((n) => !hints.some((h) => h.image === n)) ?? it.images[0] ?? 0) - 1];
         if (!front) return { ...it, id, thumbKey: null };
-        const thumbKey = `thumbs/${userId}/${it.barcode}.jpg`;
+        const thumbKey = `thumbs/${userId}/${it.barcode ?? id}.jpg`;
         const thumb = await sharp(front)
           .rotate()
-          .resize(320, 320, { fit: "inside", withoutEnlargement: true })
+          .resize(400, 400, { fit: "inside", withoutEnlargement: true })
           .jpeg({ quality: 80 })
           .toBuffer();
         await deps.storage.write(thumbKey, thumb, { type: "image/jpeg" });
@@ -166,7 +167,15 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         notes: it.notes,
       })),
     });
-    await send(deps, lineUserId, replyToken, confirmationMessages(batchId, items));
+    await send(
+      deps,
+      lineUserId,
+      replyToken,
+      confirmationMessages(
+        batchId,
+        items.map((it) => ({ ...it, photo: it.thumbKey && photoUrl(deps, it.thumbKey) })),
+      ),
+    );
   } catch (e) {
     console.error("photo batch failed", e);
     await send(deps, lineUserId, replyToken, [{ type: "text", text: copy.readFailed }]).catch((e2) =>

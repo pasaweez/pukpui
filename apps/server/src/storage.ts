@@ -1,5 +1,6 @@
-// Photos live in MinIO (bucket `photos`): originals/<userId>/<batchId>/<imageId>.<ext> and thumbs/<userId>/<barcode>.jpg;
-// a lifecycle rule (compose.yaml minio-init) expires originals/ after 30 days.
+// Photos live in MinIO (bucket `photos`): originals/<userId>/<batchId>/<imageId>.<ext>, and front thumbnails
+// thumbs/<userId>/<barcode>.jpg (barcode memory) or thumbs/<userId>/<itemId>.jpg; a lifecycle rule
+// (compose.yaml minio-init) expires originals/ after 30 days, never thumbs/.
 export const createStorage = (config: {
   endpoint: string;
   accessKeyId: string;
@@ -7,7 +8,7 @@ export const createStorage = (config: {
   bucket: string;
 }) => new Bun.S3Client(config);
 
-export type Storage = Pick<Bun.S3Client, "write" | "list" | "delete">;
+export type Storage = Pick<Bun.S3Client, "write" | "list" | "delete" | "file">;
 
 /** Deletes every object under `prefix`, page by page. */
 export async function deletePrefix(storage: Storage, prefix: string) {
