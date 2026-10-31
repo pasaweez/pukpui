@@ -8,6 +8,7 @@ import { copy } from "../copy";
 import { createDb } from "../db";
 import type { BarcodeHint } from "../label-reader/barcode";
 import type { LabelReader, RawItem } from "../label-reader/read";
+import type { Estimator } from "../shelf-life";
 import sharp from "sharp";
 import { writeBarcode } from "zxing-wasm/writer";
 
@@ -31,6 +32,7 @@ const jpegs = await Promise.all(
 
 beforeEach(async () => {
   await db.$executeRawUnsafe(`TRUNCATE "user", "verification" CASCADE`);
+  await db.shelfLife.deleteMany({ where: { source: "haiku" } }); // keep the seeded table
 });
 afterAll(() => db.$disconnect());
 
@@ -38,13 +40,21 @@ type Reply = Parameters<LineClient["replyMessage"]>[0];
 type Push = Parameters<LineClient["pushMessage"]>[0];
 
 /** Fakes for every dependency except Postgres. `photos` maps LINE message ids to their bytes. */
-function setup(o: { reader?: LabelReader; replyError?: Error; photos?: Record<string, Uint8Array> } = {}) {
+function setup(
+  o: {
+    reader?: LabelReader;
+    replyError?: Error;
+    photos?: Record<string, Uint8Array>;
+    estimator?: Estimator;
+  } = {},
+) {
   const replies: Reply[] = [];
   const pushes: Push[] = [];
   const loading: string[] = [];
   const stored = new Map<string, unknown>();
   const read: Uint8Array[][] = [];
   const hints: BarcodeHint[][] = [];
+  const estimated: string[] = [];
   const timers: { fn: () => Promise<void>; ms: number; cancelled: boolean }[] = [];
   const line: LineClient = {
     replyMessage: async (req) => {
@@ -84,12 +94,16 @@ function setup(o: { reader?: LabelReader; replyError?: Error; photos?: Record<st
       hints.push(h);
       return (o.reader ?? (async () => ({ items: [] })))(photos, h);
     },
+    estimator: async (name) => {
+      estimated.push(name);
+      return (o.estimator ?? (async () => null))(name);
+    },
   });
   /** Fires every pending (not cancelled) timer, as if time passed. */
   const elapse = async () => {
     for (const t of timers.splice(0)) if (!t.cancelled) await t.fn();
   };
-  return { app, replies, pushes, loading, stored, read, hints, timers, elapse };
+  return { app, replies, pushes, loading, stored, read, hints, estimated, timers, elapse };
 }
 
 const followEvent = (type: "follow" | "unfollow", n: number) => ({
@@ -353,7 +367,7 @@ describe("Photo Batch", () => {
   test("a batch larger than 12 Items is split into carousels of 12; unclear Items get a close-up request", async () => {
     const many: Partial<RawItem>[] = Array.from({ length: 13 }, (_, i) => ({ name: `ของ${i + 1}`, exp: "2027-01-01" }));
     many[4] = { name: "ซอส", confidence: "low", exp: "2027-01-01" };
-    many[12] = { name: "เต้าหู้" };
+    many[12] = { name: "ขวดโหล" };
     const t = setup({ reader: reading(...many) });
     await send(t.app, imageEvent(1));
     await t.elapse();
@@ -361,11 +375,11 @@ describe("Photo Batch", () => {
     const messages = t.replies[0]!.messages;
     expect(messages.map((m) => m.type)).toEqual(["flex", "flex", "flex", "text"]);
     expect((messages as unknown as Carousel[]).slice(0, 2).map((m) => m.contents.contents.length)).toEqual([12, 1]);
-    expect(messages[3]).toEqual({ type: "text", text: copy.closeUp(["ซอส", "เต้าหู้"]) });
+    expect(messages[3]).toEqual({ type: "text", text: copy.closeUp(["ซอส", "ขวดโหล"]) });
     expect(texts((messages[0] as unknown as Carousel).contents.contents[4]!)).toContain(copy.flag.low_confidence);
     expect(texts((messages[1] as unknown as Carousel).contents.contents[0]!)).toEqual([
       copy.cardIndex(13, 13),
-      "เต้าหู้",
+      "ขวดโหล",
       copy.noDate,
       copy.flag.no_reminder_date,
     ]);
@@ -606,5 +620,91 @@ describe("Barcode memory", () => {
     const repeat = await db.item.findFirstOrThrow({ where: { status: "draft" } });
     expect(repeat).toMatchObject({ name: "น้ำมันปลา Dr.PONG", barcode: code, thumbKey, notes: ["remembered"] });
     expect(t2.stored.has(thumbKey)).toBe(false); // the remembered front is reused, not replaced by the back
+  });
+});
+
+describe("Items with no printed date", () => {
+  /** Sends one photo read as `items` and returns the first bubble's texts, its date picker, and the drafts. */
+  async function noDateCard(t: ReturnType<typeof setup>) {
+    await send(t.app, imageEvent(1));
+    await t.elapse();
+    const messages = t.replies.at(-1)!.messages;
+    const card = messages[0] as unknown as Carousel;
+    return { messages, bubbles: card.contents.contents, items: await db.item.findMany({ orderBy: { name: "asc" } }) };
+  }
+
+  test("table hit: a seeded fresh food gets an estimated, Flagged Reminder Date without asking the estimator", async () => {
+    const t = setup({ reader: reading({ name: "อกไก่ ตลาด" }, { name: "ไข่ไก่ เบอร์ 2" }) });
+    const { messages, bubbles, items } = await noDateCard(t);
+    expect(t.estimated).toEqual([]);
+    // Today is 2026-10-31 (Bangkok); chicken keeps 1 day, eggs 21 (the longest matching table name wins over "ไก่").
+    expect(bubbles.map(texts)).toEqual([
+      [copy.cardIndex(1, 2), "อกไก่ ตลาด", "ปุกปุยกะว่าควรกินก่อน 1 พ.ย. 69", copy.flag.estimated],
+      [copy.cardIndex(2, 2), "ไข่ไก่ เบอร์ 2", "ปุกปุยกะว่าควรกินก่อน 21 พ.ย. 69", copy.flag.estimated],
+    ]);
+    expect(bubbles[0]!.footer.contents[0]!.action).toMatchObject({ type: "datetimepicker", initial: "2026-11-01" });
+    expect(messages.map((m) => m.type)).toEqual(["flex", "flex"]); // no close-up request for fresh food
+    expect(items.find((i) => i.name === "อกไก่ ตลาด")).toMatchObject({
+      reminderDate: new Date("2026-11-01T00:00:00Z"),
+      reminderSource: "estimate",
+      flags: ["estimated"],
+      exp: null,
+    });
+  });
+
+  test("table miss: the estimator's answer is used, Flagged, and saved so the next time is a table hit", async () => {
+    const t2 = setup({
+      reader: reading({ name: "น้ำบูดู" }),
+      estimator: async () => ({ fridge_days: 5, confidence: "low" }),
+    });
+    const { bubbles, items } = await noDateCard(t2);
+    expect(t2.estimated).toEqual(["น้ำบูดู"]);
+    expect(texts(bubbles[0]!)).toEqual([
+      copy.cardIndex(1, 1),
+      "น้ำบูดู",
+      "ปุกปุยกะว่าควรกินก่อน 5 พ.ย. 69",
+      copy.flag.estimated,
+    ]);
+    expect(items[0]).toMatchObject({ reminderDate: new Date("2026-11-05T00:00:00Z"), flags: ["estimated"] });
+    expect(await db.shelfLife.findUnique({ where: { name: "น้ำบูดู" } })).toMatchObject({
+      fridgeDays: 5,
+      source: "haiku",
+      confidence: "low",
+    });
+
+    const t3 = setup({ reader: reading({ name: "น้ำบูดู" }) });
+    await noDateCard(t3);
+    expect(t3.estimated).toEqual([]);
+    expect(await db.item.count({ where: { reminderDate: new Date("2026-11-05T00:00:00Z") } })).toBe(2);
+  });
+
+  test("picker path: nothing knows the food, so the card offers only the picker; the picked date is saved", async () => {
+    const t = setup({ reader: reading({ name: "ขวดโหล" }) });
+    const { messages, bubbles, items } = await noDateCard(t);
+    expect(t.estimated).toEqual(["ขวดโหล"]);
+    expect(await db.shelfLife.count({ where: { source: "haiku" } })).toBe(0); // "don't know" is not stored
+    expect(texts(bubbles[0]!)).toEqual([copy.cardIndex(1, 1), "ขวดโหล", copy.noDate, copy.flag.no_reminder_date]);
+    expect(bubbles[0]!.footer.contents[0]!.action).not.toHaveProperty("initial");
+    expect(messages.at(-1)).toEqual({ type: "text", text: copy.closeUp(["ขวดโหล"]) });
+
+    const [item] = items;
+    await send(t.app, postbackEvent(1, `a=date&i=${item!.id}`, { date: "2026-11-15" }));
+    await send(t.app, postbackEvent(2, `a=save&b=${item!.batchId}`));
+    expect(await db.item.findUniqueOrThrow({ where: { id: item!.id } })).toMatchObject({
+      status: "active",
+      reminderDate: new Date("2026-11-15T00:00:00Z"),
+      dateEdited: true,
+    });
+  });
+
+  test("an estimator failure leaves the Item on the picker instead of failing the card", async () => {
+    const t = setup({
+      reader: reading({ name: "ขวดโหล" }),
+      estimator: async () => {
+        throw new Error("haiku down");
+      },
+    });
+    const { bubbles } = await noDateCard(t);
+    expect(texts(bubbles[0]!)).toEqual([copy.cardIndex(1, 1), "ขวดโหล", copy.noDate, copy.flag.no_reminder_date]);
   });
 });

@@ -4,6 +4,7 @@ import { createAuth } from "./auth";
 import { createDb } from "./db";
 import { parseEnv } from "./env";
 import { createLabelReader } from "./label-reader/read";
+import { createEstimator } from "./shelf-life";
 import { createStorage } from "./storage";
 
 let env: ReturnType<typeof parseEnv>;
@@ -32,6 +33,7 @@ const app = createApp({
     bucket: env.S3_BUCKET,
   }),
   labelReader: createLabelReader(env.ANTHROPIC_API_KEY),
+  estimator: createEstimator(env.ANTHROPIC_API_KEY),
 });
 
 console.log(`pukpui server on :${env.PORT}`);

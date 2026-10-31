@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { Auth } from "./auth";
 import type { Db } from "./db";
 import type { LabelReader } from "./label-reader/read";
+import type { Estimator } from "./shelf-life";
 import { lineWebhook } from "./line/webhook";
 import type { Storage } from "./storage";
 
@@ -23,6 +24,7 @@ export type Deps = {
   auth: Auth;
   storage: Storage;
   labelReader: LabelReader;
+  estimator: Estimator;
 };
 
 export const createApp = (deps: Deps) =>
