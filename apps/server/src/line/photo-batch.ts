@@ -7,7 +7,7 @@ import { readBarcodes } from "../label-reader/barcode";
 import { interpret } from "../label-reader/interpret";
 import { fridgeDays } from "../label-reader/shelf-life";
 import { photoUrl } from "../photos";
-import { confirmationMessages } from "./card";
+import { savedCard } from "./card";
 import { lineUser } from "./users";
 
 // The batch closes 3 s after the last photo, or after the last image set completes: the LINE extension
@@ -16,7 +16,8 @@ export const QUIET_MS = 3_000;
 // ponytail: an image set that never completes (a photo failed to upload) still closes, just later.
 export const INCOMPLETE_SET_MS = 30_000;
 const MESSAGES_PER_REQUEST = 5; // LINE reply/push limit
-// A photo sent within 5 min of the User's latest unsaved card joins that card's Photo Batch (in-app camera: one photo per send).
+// A photo sent within 5 min of the User's latest card joins that card's Photo Batch while no one has fixed an Item on it
+// (in-app camera: one photo per send).
 export const MERGE_MS = 5 * 60_000;
 
 type Photo = { messageId: string; replyToken: string; setId?: string; index?: number };
@@ -62,33 +63,43 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         async (p) => new Uint8Array(Buffer.concat(await (await deps.line.getMessageContent(p.messageId)).toArray())),
       ),
     );
-    // The latest card still unsaved and recent: claim its batch (the delete cascades to its drafts, so the old
-    // card's taps match nothing and get the no-op reply), then read its stored originals again with the new photos.
-    // A Save all tapped in between wins: the claim deletes nothing and this becomes a new batch.
-    // ponytail: a photo landing while the previous batch is still being read takes that batch over; the earlier read
-    // then fails its insert and says sorry, and the new card carries both.
-    const latest = await deps.db.photoBatch.findFirst({ where: { userId }, orderBy: { createdAt: "desc" } });
-    const merged =
-      latest?.status === "read" &&
-      deps.now().getTime() - latest.createdAt.getTime() < MERGE_MS &&
-      (await deps.db.photoBatch.deleteMany({ where: { id: latest.id, status: "read" } })).count
-        ? latest
-        : null;
-    const old = merged
-      ? await Promise.all(merged.photoKeys.map(async (k) => new Uint8Array(await deps.storage.file(k).arrayBuffer())))
-      : [];
     // Exact duplicates (same SHA-256) are dropped before anything is stored or read: repeats within this batch
-    // (merged photos included), and photos of an Item still on the User's list (active). Photos of an unsaved card,
-    // or of an Item that was removed or used up, may be sent again.
+    // (merged photos included), and photos of an Item still on the User's list (active). Photos of an Item that was
+    // removed or used up may be sent again.
     const allHashes = all.map((b) => new Bun.CryptoHasher("sha256").update(b).digest("hex"));
     const saved = await deps.db.photoBatch.findMany({
       where: { userId, status: "saved", photoHashes: { hasSome: allHashes } },
       select: { photoHashes: true, items: { where: { status: "active" }, select: { images: true } } },
     });
-    const seen = new Set([
-      ...(merged?.photoHashes ?? []),
-      ...saved.flatMap((b) => b.items.flatMap((it) => it.images.map((n) => b.photoHashes[n - 1]!))),
-    ]);
+    const active = new Set(saved.flatMap((b) => b.items.flatMap((it) => it.images.map((n) => b.photoHashes[n - 1]!))));
+    if (allHashes.every((h) => active.has(h)))
+      return await send(deps, lineUserId, replyToken, [{ type: "text", text: copy.alreadySaved }]);
+    // The latest card, recent and untouched (no Item removed, used up or re-dated): claim its batch (the delete cascades
+    // to its Items, so the old card's taps match nothing and get the no-op reply), then read its stored originals again
+    // with the new photos. A fix tapped in between wins: the claim deletes nothing and this becomes a new batch.
+    // ponytail: a photo landing while the previous batch is still being read takes that batch over; the earlier read
+    // then fails its insert and says sorry, and the new card carries both.
+    const latest = await deps.db.photoBatch.findFirst({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      include: { items: { select: { id: true } } },
+    });
+    const touched = { OR: [{ status: { not: "active" } }, { dateEdited: true }] };
+    const merged =
+      latest?.status === "saved" &&
+      deps.now().getTime() - latest.createdAt.getTime() < MERGE_MS &&
+      (await deps.db.photoBatch.deleteMany({ where: { id: latest.id, items: { none: touched } } })).count
+        ? latest
+        : null;
+    // The replaced Items' barcode memory goes with them, or the merged Item would come back "remembered" from itself.
+    if (merged)
+      await deps.db.barcode.deleteMany({
+        where: { userId, thumbKey: { in: merged.items.map((it) => `thumbs/${userId}/${it.id}.jpg`) } },
+      });
+    const old = merged
+      ? await Promise.all(merged.photoKeys.map(async (k) => new Uint8Array(await deps.storage.file(k).arrayBuffer())))
+      : [];
+    const seen = new Set([...(merged?.photoHashes ?? []), ...active]);
     const keep = allHashes.map((h) => !seen.has(h) && !!seen.add(h));
     const bytes = all.filter((_, i) => keep[i]);
     const hashes = allHashes.filter((_, i) => keep[i]);
@@ -100,9 +111,6 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         kept: hashes.map((h) => h.slice(0, 12)),
       }),
     );
-    // A re-sent photo of the merged card still gives a fresh card.
-    if (!bytes.length && !merged)
-      return await send(deps, lineUserId, replyToken, [{ type: "text", text: copy.alreadySaved }]);
 
     // Spec check "does LINE always deliver JPEG?": log what actually arrives.
     const formats = await Promise.all(
@@ -127,6 +135,7 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
       data: {
         id: batchId,
         userId,
+        status: "saved",
         photoKeys: [...(merged?.photoKeys ?? []), ...newKeys],
         photoHashes: [...(merged?.photoHashes ?? []), ...hashes],
         createdAt: deps.now(),
@@ -184,9 +193,9 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
             dateThumbKey,
             notes: [...it.notes, "remembered" as const],
           };
-        // Written now so Save all needs no storage read. Keyed per Item, never overwritten: LINE caches a hero by URL,
-        // so a merged card reusing an earlier card's key would show the earlier photo. Barcode memory keeps the saved key.
-        // ponytail: a never-saved draft's per-Item thumbnail stays in thumbs/ until delete-all (not under the 30-day rule).
+        // Keyed per Item, never overwritten: LINE caches a hero by URL, so a merged card reusing an earlier card's key
+        // would show the earlier photo. Barcode memory keeps the first key.
+        // ponytail: a merged-away Item's thumbnail stays in thumbs/ until delete-all (not under the 30-day rule).
         const front = bytes[frontId - 1];
         return { ...it, id, dateThumbKey, thumbKey: front ? await thumb(`thumbs/${userId}/${id}.jpg`, front) : null };
       }),
@@ -196,6 +205,7 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         id: it.id,
         userId,
         batchId,
+        status: "active",
         name: it.name,
         barcode: it.barcode,
         thumbKey: it.thumbKey,
@@ -214,8 +224,14 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         notes: it.notes,
       })),
     });
-    const card = confirmationMessages(
-      batchId,
+    // Barcode memory: the first saved name and front thumbnail win; a repeat purchase already used them.
+    await deps.db.barcode.createMany({
+      data: items.flatMap((it) =>
+        it.barcode && it.thumbKey ? [{ userId, code: it.barcode, name: it.name, thumbKey: it.thumbKey }] : [],
+      ),
+      skipDuplicates: true,
+    });
+    const card = savedCard(
       items.map((it) => ({
         ...it,
         photo: it.thumbKey && photoUrl(deps, it.thumbKey),

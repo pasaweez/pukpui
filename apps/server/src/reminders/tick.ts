@@ -28,7 +28,12 @@ export function reminderBubble(it: Due, today: Date, photo: string | null): mess
       spacing: "sm",
       contents: [
         { type: "text", text: it.name || "?", weight: "bold", size: "md", wrap: true },
-        { type: "text", text: iso ? `${source ?? ""} ${thaiDate(iso)}`.trim() : copy.noDate, size: "sm", wrap: true },
+        {
+          type: "text",
+          text: iso ? `${source ?? ""} ${thaiDate(iso)}`.trim() : copy.noDateYet,
+          size: "sm",
+          wrap: true,
+        },
         ...(it.reminderDate
           ? [
               {

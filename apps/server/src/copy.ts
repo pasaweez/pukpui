@@ -1,7 +1,6 @@
 import type { Flag, Item, Note } from "./label-reader/interpret";
 
 // All User-facing Thai text lives here (Pukpui voice, README "น้ำเสียงปุกปุย"). No emoji anywhere (copy.test.ts).
-const saveAll = "จำไว้ทั้งหมดเลย!";
 /** Names in a Thai sentence: no comma lists, "นม และ ไข่". */
 export const and = (names: string[]) => names.join(" และ ");
 
@@ -37,10 +36,11 @@ export const copy = {
   expiringLine: (name: string, date: string, days: number) =>
     `• ${name} (${date}) ${days > 0 ? `อีก ${days} วัน` : days === 0 ? "วันนี้" : `เลยมา ${-days} วันแล้ว`}`,
 
-  // Confirmation card
+  // Saved card: Items are remembered as soon as they are read; the buttons fix mistakes afterwards.
   cardAlt: (n: number) => `ปุกปุยอ่านฉลากได้ ${n} อย่าง ช่วยเช็กอีกทีน้า`,
   cardIndex: (i: number, n: number) => `อย่างที่ ${i} จาก ${n}`,
   noDate: "ไม่เจอวันหมดอายุบนฉลาก",
+  noDateYet: "ยังไม่มีวัน", // list: an active Item without a Reminder Date
   source: {
     exp: "หมดอายุ",
     bbf: "ควรบริโภคก่อน",
@@ -63,14 +63,11 @@ export const copy = {
   } satisfies Record<Note, string>,
   changeDate: "แก้วันที่",
   remove: "ไม่เอาอันนี้",
-  saveAll,
+  savedCard: (n: number) => `เย้! ปุกปุยจำไว้แล้ว ${n} อย่าง ถ้าอันไหนผิด กดแก้ที่การ์ดได้เลยน้า`,
   cardUpdated: "ปุกปุยรวมรูปใหม่กับรูปเมื่อกี้ให้แล้วน้า ใช้การ์ดอันใหม่นี้ได้เลย",
 
   // Card actions (postbacks)
-  saved: (n: number) => `เย้! ปุกปุยจำไว้แล้ว ${n} อย่าง ใกล้ถึงวันเมื่อไหร่จะมาสะกิดน้า`,
-  nothingToSave: "ชุดนี้ไม่เหลือของให้จำแล้วน้า มีของใหม่เมื่อไหร่ ถ่ายรูปส่งมาได้เลย",
   removed: (name: string) => `เอา ${name} ออกแล้วน้า`,
-  dateChanged: (name: string, date: string) => `แก้วันที่ของ ${name} เป็น ${date} แล้ว อย่าลืมกด "${saveAll}" ด้วยน้า`,
   noop: "อันนี้ปุกปุยทำให้แล้วน้า ไม่ต้องกดซ้ำจ้า",
   closeUp: (names: string[]) => `อ๊ะ ปุกปุยอ่านวันที่ของ ${and(names)} ไม่ชัดเลย ถ่ายใกล้ๆ ตรงวันที่ส่งมาอีกทีได้ไหมน้า`,
   noItems: "อ๊ะ ปุกปุยหาฉลากในรูปไม่เจอเลย ลองถ่ายให้เห็นฉลากชัดๆ อีกทีน้า",

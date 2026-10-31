@@ -64,3 +64,12 @@ Unchanged on purpose:
 - Greeting: emoji removed only (above). It is a follow event, so the live check can't trigger it again without unfollowing the dev OA. The test covers it.
 
 Guard: `apps/server/src/copy.test.ts` fails if any non-test server source line contains `\p{Extended_Pictographic}`. That covers copy, button labels, altText and prompts.
+
+## Ticket 17: remember right away (no Save all)
+
+| Key | Before | After | Note |
+| --- | --- | --- | --- |
+| savedCard (new) | (Save all button: จำไว้ทั้งหมดเลย!) | เย้! ปุกปุยจำไว้แล้ว {n} อย่าง ถ้าอันไหนผิด กดแก้ที่การ์ดได้เลยน้า | closing line of the saved card, replaces the Save all bubble |
+| noDateYet (new) | ไม่เจอวันหมดอายุบนฉลาก (list bubble) | ยังไม่มีวัน | list bubble of an active Item with no Reminder Date; the card keeps noDate |
+| dateChanged (removed) | แก้วันที่ของ {name} เป็น {date} แล้ว อย่าลืมกด "จำไว้ทั้งหมดเลย!" ด้วยน้า | expirySet: แก้วันที่ของ {name} เป็น {date} แล้วน้า | the card's picker now replies like the typed set-date command |
+| saveAll, saved, nothingToSave (removed) | จำไว้ทั้งหมดเลย! / เย้! ปุกปุยจำไว้แล้ว {n} อย่าง ใกล้ถึงวันเมื่อไหร่จะมาสะกิดน้า / ชุดนี้ไม่เหลือของให้จำแล้วน้า … | (gone) | an old card's Save all tap gets noop |

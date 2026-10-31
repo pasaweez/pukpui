@@ -6,7 +6,7 @@ import { and, copy } from "../copy";
 import { addDays, bangkok, isoDay, thaiDate } from "../dates";
 import { deletePrefix } from "../storage";
 
-type Action = "save" | "delete_all" | "used" | "undo" | "snooze" | "expiry" | "settings" | "remove" | "date";
+type Action = "delete_all" | "used" | "undo" | "snooze" | "expiry" | "settings" | "remove" | "date";
 
 /** Postback data as `cardAction` parses it: `a=<action>&k=v…`, undefined params left out. Old cards in chats still send this exact form. */
 export const postbackData = (action: Action, params: Record<string, string | number | undefined>) =>
@@ -39,9 +39,10 @@ const dateParam = (d: string | null) => {
 };
 
 /**
- * Confirmation card postbacks. Each write is one conditional update on a draft (or an unsaved batch) owned by
- * this LINE user, so a repeated or stale tap matches nothing and gets the no-op reply. Reminder card actions (used,
- * undo, snooze) and typed-command picks (snooze or set a date with `d`, settings confirm) work the same way.
+ * Saved card postbacks (remove, date). Each write is one conditional update on an active Item owned by this LINE user,
+ * so a repeated or stale tap matches nothing and gets the no-op reply. Reminder card actions (used, undo, snooze) and
+ * typed-command picks (snooze or set a date with `d`, settings confirm) work the same way. Old cards' Save all
+ * (`a=save`) is no longer handled and gets the no-op reply: Items are saved when they are read.
  */
 // A date the User set replaces the read one: no source label (not "printed" or "estimated") and no reading Flags.
 const userDate = { reminderSource: "user", flags: [], dateEdited: true };
@@ -54,31 +55,6 @@ export async function cardAction(
   console.log(JSON.stringify({ event: "postback", lineUserId, ...postback }));
   const params = new URLSearchParams(postback.data);
   const mine = byLineUser(lineUserId);
-  const draftWhere = { id: params.get("i") ?? "", status: "draft", ...mine };
-
-  if (params.get("a") === "save") {
-    const batchId = params.get("b") ?? "";
-    const batch = await deps.db.photoBatch.updateMany({
-      where: { id: batchId, status: "read", ...mine },
-      data: { status: "saved" },
-    });
-    if (!batch.count) return copy.noop;
-    const { count } = await deps.db.item.updateMany({
-      where: { batchId, status: "draft" },
-      data: { status: "active" },
-    });
-    // Barcode memory: the first saved name and front thumbnail win; a repeat purchase already used them.
-    const remember = await deps.db.item.findMany({
-      where: { batchId, status: "active", barcode: { not: null }, thumbKey: { not: null } },
-      select: { userId: true, barcode: true, name: true, thumbKey: true },
-    });
-    await deps.db.barcode.createMany({
-      data: remember.map((it) => ({ userId: it.userId, code: it.barcode!, name: it.name, thumbKey: it.thumbKey! })),
-      skipDuplicates: true,
-    });
-    return count ? copy.saved(count) : copy.nothingToSave;
-  }
-
   if (params.get("a") === "delete_all") {
     // Only the User the card was made for, still linked to this LINE user; a stale or foreign tap finds nobody.
     const user = await deps.db.user.findFirst({
@@ -130,13 +106,16 @@ export async function cardAction(
     });
     return count && back.length ? copy.undone(and(back)) : copy.noop;
   }
-  if (params.get("a") === "snooze" || params.get("a") === "expiry") {
-    // Card tap: snooze to tomorrow. Typed command: the given date (snooze, or a new Reminder Date that ends a snooze).
-    const date = params.has("d")
-      ? dateParam(params.get("d"))
-      : params.get("a") === "snooze"
-        ? addDays(bangkok(deps.now()).today, 1)
-        : null;
+  // The saved card's date picker sets the Reminder Date the way a typed command does.
+  const picked = params.get("a") === "date" ? postback.params?.date : undefined;
+  if (params.get("a") === "snooze" || params.get("a") === "expiry" || picked) {
+    // Card tap: snooze to tomorrow. Typed command or picker: the given date (snooze, or a new Reminder Date that ends a snooze).
+    const date =
+      picked || params.has("d")
+        ? dateParam(picked ?? params.get("d"))
+        : params.get("a") === "snooze"
+          ? addDays(bangkok(deps.now()).today, 1)
+          : null;
     if (!date) return copy.noop;
     const field = params.get("a") === "snooze" ? "snoozeUntil" : "reminderDate";
     const where = {
@@ -167,18 +146,11 @@ export async function cardAction(
     return count ? copy.settingsSaved(settingRows(parsed.data)) : copy.noop;
   }
 
-  const item = await deps.db.item.findFirst({ where: draftWhere, select: { name: true } });
-  const date = postback.params?.date;
   if (params.get("a") === "remove") {
-    const { count } = await deps.db.item.updateMany({ where: draftWhere, data: { status: "removed" } });
+    const where = { id, status: "active", ...mine };
+    const item = await deps.db.item.findFirst({ where, select: { name: true } });
+    const { count } = await deps.db.item.updateMany({ where, data: { status: "removed" } });
     return count && item ? copy.removed(item.name) : copy.noop;
-  }
-  if (params.get("a") === "date" && date) {
-    const { count } = await deps.db.item.updateMany({
-      where: draftWhere,
-      data: { reminderDate: new Date(`${date}T00:00:00Z`), ...userDate },
-    });
-    return count && item ? copy.dateChanged(item.name, thaiDate(date)) : copy.noop;
   }
   return copy.noop;
 }

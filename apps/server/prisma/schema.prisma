@@ -88,12 +88,12 @@ model Profile {
   @@map("profiles")
 }
 
-// One Photo Batch per reply; Items stay drafts on it until saved (ticket 04).
+// One Photo Batch per reply; its Items are saved as soon as it is read (ticket 17).
 model PhotoBatch {
   id        String   @id @default(uuid())
   userId    String   @map("user_id")
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status    String   @default("read") // "read" (card sent) | "saved" (Save all tapped)
+  status    String   @default("read") // "saved" since ticket 17; "read" = an old card never saved (pre-ticket 17)
   photoKeys   String[] @map("photo_keys") // MinIO keys, in image-id order (id = index + 1)
   photoHashes String[] @map("photo_hashes") // SHA-256 per photo, same order; exact duplicates are dropped before reading
   createdAt DateTime @default(now()) @map("created_at")
@@ -126,8 +126,8 @@ model Item {
   confidence     String
   flags          String[]
   notes          String[]
-  status         String     @default("draft") // draft | active | consumed | removed
-  dateEdited     Boolean    @default(false) @map("date_edited") // date changed on the card before saving (95% metric)
+  status         String     @default("draft") // active | consumed | removed; draft only on old unsaved cards (pre-ticket 17)
+  dateEdited     Boolean    @default(false) @map("date_edited") // the User set the date (card picker or typed command; 95% metric)
   snoozeUntil    DateTime?  @map("snooze_until") @db.Date
   createdAt      DateTime   @default(now()) @map("created_at")
 
