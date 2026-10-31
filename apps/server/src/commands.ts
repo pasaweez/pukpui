@@ -1,8 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { messagingApi } from "@line/bot-sdk";
+import { z } from "zod";
 import type { Deps } from "./app";
 import { copy } from "./copy";
-import { cardAction } from "./line/actions";
+import { cardAction, settingRows, settingsSchema } from "./line/actions";
 import { thaiDate } from "./line/card";
 import { lineUser } from "./line/users";
 import { bangkok } from "./reminders/tick";
@@ -10,16 +11,27 @@ import { HAIKU_PRICE } from "./shelf-life";
 
 /** One active Item as the parser sees it; the parser answers with indexes into this list. */
 export type ParserItem = { name: string; reminderDate: string | null };
-export type Command =
-  | { tool: "consume_item"; name: string; items: number[] }
-  | { tool: "list_expiring" }
-  | { tool: "ask_clarify"; question: string };
-/** The User's text + their active Items → exactly one command. The webhook seam gets a fake. */
-export type CommandParser = (text: string, items: ParserItem[]) => Promise<Command>;
+const pick = { name: z.string(), items: z.array(z.int()) };
+/** What Haiku may answer, checked at the boundary (dates are YYYY-MM-DD; a Buddhist Era year is folded later). */
+const commandSchema = z.discriminatedUnion("tool", [
+  z.object({ tool: z.literal("consume_item"), ...pick }),
+  z.object({ tool: z.literal("snooze_reminder"), ...pick, date: z.iso.date() }),
+  z.object({ tool: z.literal("set_expiry"), ...pick, date: z.iso.date() }),
+  z.object({
+    tool: z.literal("update_settings"),
+    advance_days: settingsSchema.shape.advanceDays.unwrap().nullable(),
+    remind_at: settingsSchema.shape.remindAt.unwrap().nullable(),
+  }),
+  z.object({ tool: z.literal("list_expiring") }),
+  z.object({ tool: z.literal("ask_clarify"), question: z.string() }),
+]);
+export type Command = z.infer<typeof commandSchema>;
+/** The User's text + their active Items + today's Bangkok date (YYYY-MM-DD) → exactly one command. The webhook seam gets a fake. */
+export type CommandParser = (text: string, items: ParserItem[], today: string) => Promise<Command>;
 
 const DAY = 86_400_000;
 const LIST_DAYS = 7;
-// ponytail: an "all of them" postback holds up to 7 UUIDs in LINE's 300-char data limit; more matches show the first 7.
+// ponytail: an "all of them" postback holds up to 7 UUIDs (+ a date) in LINE's 300-char data limit; more matches show the first 7.
 const MAX_CHOICES = 7;
 const MAX_LIST = 30;
 
@@ -28,7 +40,7 @@ export async function textCommand(
   deps: Deps,
   lineUserId: string,
   text: string,
-): Promise<string | messagingApi.TextMessage> {
+): Promise<string | messagingApi.Message> {
   const userId = await lineUser(deps, lineUserId);
   const active = await deps.db.item.findMany({
     where: { userId, status: "active" },
@@ -36,10 +48,12 @@ export async function textCommand(
     select: { id: true, name: true, reminderDate: true },
   });
   const iso = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
+  const { today } = bangkok(deps.now());
   const cmd = await deps
     .commandParser(
       text,
       active.map((it) => ({ name: it.name, reminderDate: iso(it.reminderDate) })),
+      iso(today)!,
     )
     .catch((e) => {
       console.error("command parse failed", e);
@@ -49,7 +63,6 @@ export async function textCommand(
 
   if (cmd.tool === "ask_clarify") return cmd.question || copy.notUnderstood;
 
-  const { today } = bangkok(deps.now());
   if (cmd.tool === "list_expiring") {
     const until = today.getTime() + LIST_DAYS * DAY;
     const due = active.filter((it) => it.reminderDate && it.reminderDate.getTime() <= until).slice(0, MAX_LIST);
@@ -64,35 +77,79 @@ export async function textCommand(
     return copy.expiring(lines);
   }
 
-  // consume_item: one match is consumed right away; several get a pick (each choice, or all) via the card's used postback.
+  if (cmd.tool === "update_settings") {
+    // Old versus new with a confirm button (Flex, since quick replies don't show everywhere); saved only on the tap.
+    const old = await deps.db.profile.findUniqueOrThrow({
+      where: { userId },
+      select: { advanceDays: true, remindAt: true },
+    });
+    const next = {
+      ...(cmd.advance_days !== null && cmd.advance_days !== old.advanceDays && { advanceDays: cmd.advance_days }),
+      ...(cmd.remind_at !== null && cmd.remind_at !== old.remindAt && { remindAt: cmd.remind_at }),
+    };
+    const rows = settingRows(next, old);
+    if (!rows.length) return copy.settingsSame;
+    const data = [
+      "a=settings",
+      next.advanceDays !== undefined && `n=${next.advanceDays}`,
+      next.remindAt && `t=${next.remindAt}`,
+    ]
+      .filter(Boolean)
+      .join("&");
+    return {
+      type: "flex",
+      altText: `${copy.settingsAsk} ${rows.join(", ")}`,
+      contents: {
+        type: "bubble",
+        body: {
+          type: "box",
+          layout: "vertical",
+          spacing: "sm",
+          contents: [
+            { type: "text", text: copy.settingsAsk, weight: "bold", wrap: true },
+            ...rows.map((text) => ({ type: "text" as const, text, size: "sm" as const, wrap: true })),
+          ],
+        },
+        footer: {
+          type: "box",
+          layout: "vertical",
+          contents: [
+            {
+              type: "button",
+              style: "primary",
+              action: { type: "postback", label: copy.confirm, data },
+            },
+          ],
+        },
+      },
+    };
+  }
+
+  // Pick commands: one match is acted on right away; several get a pick (each choice, or all) via the card postbacks.
+  const action = ({ consume_item: "used", snooze_reminder: "snooze", set_expiry: "expiry" } as const)[cmd.tool];
+  const postback = (ids: string) => `a=${action}&i=${ids}${"date" in cmd ? `&d=${cmd.date}` : ""}`;
   const matches = [...new Set(cmd.items)].flatMap((i) => active[i - 1] ?? []);
   if (!matches.length) return copy.noMatch(cmd.name);
-  if (matches.length === 1) {
-    return cardAction(deps, lineUserId, { data: `a=used&i=${matches[0]!.id}` });
-  }
+  if (matches.length === 1) return cardAction(deps, lineUserId, { data: postback(matches[0]!.id) });
   const shown = matches.slice(0, MAX_CHOICES);
   return {
     type: "text",
-    text: copy.whichOne(cmd.name),
+    text: copy.whichOne[action](cmd.name),
     quickReply: {
       items: [
         ...shown.map((it) => {
           const d = it.reminderDate ? ` ${thaiDate(iso(it.reminderDate)!)}` : "";
           return {
             type: "action" as const,
-            action: {
-              type: "postback" as const,
-              label: it.name.slice(0, 20 - d.length) + d,
-              data: `a=used&i=${it.id}`,
-            },
+            action: { type: "postback" as const, label: it.name.slice(0, 20 - d.length) + d, data: postback(it.id) },
           };
         }),
         {
           type: "action" as const,
           action: {
             type: "postback" as const,
-            label: copy.allOfThem,
-            data: `a=used&i=${shown.map((it) => it.id).join(",")}`,
+            label: copy.allOfThem[action],
+            data: postback(shown.map((it) => it.id).join(",")),
           },
         },
       ],
@@ -101,23 +158,64 @@ export async function textCommand(
 }
 
 const MODEL = "claude-haiku-5-5";
-const SYSTEM = `You are the command parser of Pukpui, a Thai LINE bot that remembers expiry dates of the user's kitchen items. The user writes in Thai. You get their message and their active items as a numbered list. Call exactly one tool.
+const SYSTEM = `You are the command parser of Pukpui, a Thai LINE bot that remembers expiry dates of the user's kitchen items and reminds them every day. The user writes in Thai. You get today's date in Thailand, their active items as a numbered list (with each item's current date), and their message. Call exactly one tool.
 
-- consume_item: the user says something is used up, finished, eaten or thrown away (e.g. "นมหมดแล้ว", "กินไข่ไปแล้ว"). List the number of every item that could be the one they mean (same or similar food, any brand or size); the server asks them to pick when there are several. Use an empty list when none fits.
+- consume_item: the user says something is used up, finished, eaten or thrown away (e.g. "นมหมดแล้ว", "กินไข่ไปแล้ว").
+- snooze_reminder: the user wants to be reminded about an item later (e.g. "เลื่อนเตือนนม 2 วัน", "เตือนเรื่องชีสพรุ่งนี้"). With no amount, snooze to tomorrow.
+- set_expiry: the user gives or corrects an item's expiry date (e.g. "ขนมปังหมด 12 พ.ย.", "นมหมดอายุ 5/11/69", "แก้วันที่ไข่เป็นสิ้นเดือน"). "หมด" or "หมดอายุ" followed by a date is set_expiry, not consume_item.
+- update_settings: the user changes how many days ahead they are reminded ("เตือนล่วงหน้า 5 วัน" → advance_days 5) or the daily reminder time ("เตือนตอน 7 โมงเช้า" → remind_at "07:00", 24-hour HH:MM with two-digit hours). Use null for a setting they don't mention.
 - list_expiring: the user asks what is expiring soon or what they have (e.g. "มีอะไรใกล้หมดอายุบ้าง").
-- ask_clarify: anything else, or when you can't tell which of the above they want. Write one short, friendly question in Thai as Pukpui (a cute helper who calls itself ปุกปุย and ends sentences with น้า or นะ), saying what Pukpui can do: tell it something is used up, or ask what is expiring soon.`;
+- ask_clarify: anything else, or when you can't tell which of the above they want. Write one short, friendly question in Thai as Pukpui (a cute helper who calls itself ปุกปุย and ends sentences with น้า or นะ), saying what Pukpui can do: tell it something is used up, snooze a reminder, set an item's date, change reminder settings, or ask what is expiring soon.
+
+For consume_item, snooze_reminder and set_expiry, list the number of every item that could be the one they mean (same or similar food, any brand or size); the server asks them to pick when there are several. Use an empty list when none fits.
+
+Dates: answer an absolute date YYYY-MM-DD in the Western (CE) calendar, worked out from today's date. Thai years are often Buddhist Era: พ.ศ. 2569 = 2026, and a two-digit year like 69 means 2569 = 2026. Relative dates count from today: "พรุ่งนี้" is today + 1, "อีก 3 วัน" or "3 วัน" is today + 3, "สิ้นเดือน" is the last day of this month, "อาทิตย์หน้า" is today + 7. A date with no year means the nearest such date to today.`;
+const pickProps = {
+  name: { type: "string", description: "The item as the user called it, in Thai." },
+  items: { type: "array", items: { type: "integer" }, description: "Numbers of every item that could match." },
+} as const;
+const datedPick = (name: string, description: string, date: string): Anthropic.Tool => ({
+  name,
+  description,
+  strict: true,
+  input_schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["name", "items", "date"],
+    properties: { ...pickProps, date: { type: "string", format: "date", description: date } },
+  },
+});
 const TOOLS: Anthropic.Tool[] = [
   {
     name: "consume_item",
     description: "Mark the user's item(s) as used up.",
     strict: true,
+    input_schema: { type: "object", additionalProperties: false, required: ["name", "items"], properties: pickProps },
+  },
+  datedPick(
+    "snooze_reminder",
+    "Remind the user about the item(s) again on a later date.",
+    "The day to remind, YYYY-MM-DD (CE).",
+  ),
+  datedPick("set_expiry", "Set or correct the item(s)' expiry date.", "The expiry date, YYYY-MM-DD (CE)."),
+  {
+    name: "update_settings",
+    description:
+      "Change the user's reminder settings. The server shows old versus new and saves only after the user confirms.",
+    strict: true,
     input_schema: {
       type: "object",
       additionalProperties: false,
-      required: ["name", "items"],
+      required: ["advance_days", "remind_at"],
       properties: {
-        name: { type: "string", description: "The item as the user called it, in Thai." },
-        items: { type: "array", items: { type: "integer" }, description: "Numbers of every item that could match." },
+        advance_days: {
+          anyOf: [{ type: "integer" }, { type: "null" }],
+          description: "Days before an item's date to start reminding (0-30), or null to keep it.",
+        },
+        remind_at: {
+          anyOf: [{ type: "string" }, { type: "null" }],
+          description: "Daily reminder time HH:MM (24-hour, Thailand), or null to keep it.",
+        },
       },
     },
   },
@@ -143,7 +241,8 @@ const TOOLS: Anthropic.Tool[] = [
 export function createCommandParser(apiKey: string): CommandParser {
   // Pinned so a shell-level ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN can't redirect the calls.
   const client = new Anthropic({ apiKey, baseURL: "https://api.anthropic.com", authToken: null });
-  return async (text, items) => {
+  return async (text, items, today) => {
+    const weekday = new Date(`${today}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
     const list = items
       .map((it, i) => `${i + 1}. ${it.name}${it.reminderDate ? ` (${it.reminderDate})` : ""}`)
       .join("\n");
@@ -153,7 +252,9 @@ export function createCommandParser(apiKey: string): CommandParser {
       system: SYSTEM,
       tools: TOOLS,
       tool_choice: { type: "any", disable_parallel_tool_use: true },
-      messages: [{ role: "user", content: `Items:\n${list || "(none)"}\n\nMessage: ${text}` }],
+      messages: [
+        { role: "user", content: `Today: ${today} (${weekday})\n\nItems:\n${list || "(none)"}\n\nMessage: ${text}` },
+      ],
     });
     const u = res.usage;
     const call = res.content.find((b) => b.type === "tool_use");
@@ -170,6 +271,6 @@ export function createCommandParser(apiKey: string): CommandParser {
       }),
     );
     if (!call) throw new Error(`command parser: stop_reason=${res.stop_reason}`);
-    return { tool: call.name, ...(call.input as object) } as Command;
+    return commandSchema.parse({ tool: call.name, ...(call.input as object) });
   };
 }

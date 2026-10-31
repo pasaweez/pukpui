@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { Readable } from "node:stream";
-import { HTTPFetchError } from "@line/bot-sdk";
+import { HTTPFetchError, type messagingApi } from "@line/bot-sdk";
 import { createApp, type LineClient } from "../app";
 import { createAuth } from "../auth";
 import type { CommandParser, ParserItem } from "../commands";
@@ -9,6 +9,7 @@ import { copy } from "../copy";
 import { createDb } from "../db";
 import type { BarcodeHint } from "../label-reader/barcode";
 import type { LabelReader, RawItem } from "../label-reader/read";
+import { remindTick } from "../reminders/tick";
 import type { Estimator } from "../shelf-life";
 import sharp from "sharp";
 import { writeBarcode } from "zxing-wasm/writer";
@@ -57,7 +58,7 @@ function setup(
   const read: Uint8Array[][] = [];
   const hints: BarcodeHint[][] = [];
   const estimated: string[] = [];
-  const parsed: { text: string; items: ParserItem[] }[] = [];
+  const parsed: { text: string; items: ParserItem[]; today: string }[] = [];
   const timers: { fn: () => Promise<void>; ms: number; cancelled: boolean }[] = [];
   const line: LineClient = {
     replyMessage: async (req) => {
@@ -101,9 +102,9 @@ function setup(
       estimated.push(name);
       return (o.estimator ?? (async () => null))(name);
     },
-    commandParser: async (text, items) => {
-      parsed.push({ text, items });
-      return (o.parser ?? (async () => ({ tool: "ask_clarify" as const, question: "ถามอะไรน้า?" })))(text, items);
+    commandParser: async (text, items, today) => {
+      parsed.push({ text, items, today });
+      return (o.parser ?? (async () => ({ tool: "ask_clarify" as const, question: "ถามอะไรน้า?" })))(text, items, today);
     },
   });
   /** Fires every pending (not cancelled) timer, as if time passed. */
@@ -792,6 +793,7 @@ describe("Typed commands", () => {
           { name: "ไข่ไก่", reminderDate: "2026-11-08" },
           { name: "ชีส", reminderDate: "2027-01-10" },
         ],
+        today: "2026-10-31",
       },
     ]);
   });
@@ -815,14 +817,14 @@ describe("Typed commands", () => {
     const [sour, fresh] = [byName("นมเปรี้ยว"), byName("นมสด")];
     expect(message).toEqual({
       type: "text",
-      text: copy.whichOne("นม"),
+      text: copy.whichOne.used("นม"),
       quickReply: {
         items: [
           { type: "action", action: { type: "postback", label: "นมเปรี้ยว 30 ต.ค. 69", data: `a=used&i=${sour.id}` } },
           { type: "action", action: { type: "postback", label: "นมสด 5 พ.ย. 69", data: `a=used&i=${fresh.id}` } },
           {
             type: "action",
-            action: { type: "postback", label: copy.allOfThem, data: `a=used&i=${sour.id},${fresh.id}` },
+            action: { type: "postback", label: copy.allOfThem.used, data: `a=used&i=${sour.id},${fresh.id}` },
           },
         ],
       },
@@ -862,5 +864,104 @@ describe("Typed commands", () => {
       throw new Error("haiku down");
     }, "อืม");
     expect(failing.text).toBe(copy.notUnderstood);
+  });
+
+  /** Fake parser for a pick command (snooze / set date) on every Item whose name contains `word`. */
+  const picking =
+    (tool: "snooze_reminder" | "set_expiry", word: string, date: string): CommandParser =>
+    async (_, items) => ({
+      tool,
+      name: word,
+      items: items.flatMap((it, i) => (it.name.includes(word) ? [i + 1] : [])),
+      date,
+    });
+  const tap = async (t: ReturnType<typeof setup>, n: number, data: string) => {
+    await send(t.app, postbackEvent(n, data));
+    return t.replies.at(-1)!.messages[0] as { text: string };
+  };
+  /** One reminder tick at 08:00 Bangkok on `day`; returns the Item ids it decided on. */
+  const remindOn = async (t: ReturnType<typeof setup>, day: string) => {
+    const tickNow = new Date(`${day}T01:00:00Z`);
+    await remindTick({ db, line: { pushMessage: async () => ({ sentMessages: [] }) } as never, now: () => tickNow });
+    return (await db.reminder.findFirstOrThrow({ where: { date: new Date(`${day}T00:00:00Z`) } })).itemIds;
+  };
+
+  test("snooze sets the snooze date; the Item stays out of reminders until that day, then comes back", async () => {
+    const { t, text, byName } = await typed(picking("snooze_reminder", "ชีส", "2026-11-02"), "เลื่อนเตือนชีส 2 วัน");
+    const cheese = byName("ชีส");
+    expect(text).toBe(copy.snoozedUntil("ชีส", "2 พ.ย. 69"));
+    expect(cheese.snoozeUntil).toEqual(new Date("2026-11-02T00:00:00Z"));
+    expect(await remindOn(t, "2026-11-01")).not.toContain(cheese.id);
+    expect(await remindOn(t, "2026-11-02")).toContain(cheese.id);
+  });
+
+  test("snooze with several matches asks which one; the picks carry the date; repeats are no-ops", async () => {
+    const { t, message, byName } = await typed(picking("snooze_reminder", "นม", "2026-11-03"), "เลื่อนเตือนนม 3 วัน");
+    const [sour, fresh] = [byName("นมเปรี้ยว"), byName("นมสด")];
+    const q = message as { text: string; quickReply: { items: { action: { label: string; data: string } }[] } };
+    expect(q.text).toBe(copy.whichOne.snooze("นม"));
+    expect(q.quickReply.items.map((it) => it.action)).toEqual([
+      { type: "postback", label: "นมเปรี้ยว 30 ต.ค. 69", data: `a=snooze&i=${sour.id}&d=2026-11-03` },
+      { type: "postback", label: "นมสด 5 พ.ย. 69", data: `a=snooze&i=${fresh.id}&d=2026-11-03` },
+      { type: "postback", label: copy.allOfThem.snooze, data: `a=snooze&i=${sour.id},${fresh.id}&d=2026-11-03` },
+    ] as never);
+    expect(sour.snoozeUntil).toBeNull();
+    expect((await tap(t, 2, `a=snooze&i=${sour.id},${fresh.id}&d=2026-11-03`)).text).toBe(
+      copy.snoozedUntil("นมเปรี้ยว, นมสด", "3 พ.ย. 69"),
+    );
+    expect(await db.item.count({ where: { snoozeUntil: new Date("2026-11-03T00:00:00Z") } })).toBe(2);
+    expect((await tap(t, 3, `a=snooze&i=${sour.id}&d=2026-11-03`)).text).toBe(copy.noop);
+  });
+
+  test("set date takes a Buddhist Era year, sets the Reminder Date and clears a snooze; a repeat is a no-op", async () => {
+    const { t, byName } = await typed(picking("snooze_reminder", "ชีส", "2026-11-02"), "เลื่อนเตือนชีส 2 วัน");
+    const cheese = byName("ชีส");
+    expect((await tap(t, 2, `a=expiry&i=${cheese.id}&d=2569-11-12`)).text).toBe(copy.expirySet("ชีส", "12 พ.ย. 69"));
+    expect(await db.item.findUniqueOrThrow({ where: { id: cheese.id } })).toMatchObject({
+      reminderDate: new Date("2026-11-12T00:00:00Z"),
+      snoozeUntil: null,
+      dateEdited: false,
+    });
+    expect((await tap(t, 3, `a=expiry&i=${cheese.id}&d=2026-11-12`)).text).toBe(copy.noop);
+    expect((await tap(t, 4, `a=expiry&i=${cheese.id}&d=2026-13-40`)).text).toBe(copy.noop);
+  });
+
+  test("a typed date on one match is set right away", async () => {
+    const { text, byName } = await typed(picking("set_expiry", "ไข่", "2570-01-05"), "ไข่หมดอายุ 5 ม.ค. 70");
+    expect(text).toBe(copy.expirySet("ไข่ไก่", "5 ม.ค. 70"));
+    expect(byName("ไข่ไก่").reminderDate).toEqual(new Date("2027-01-05T00:00:00Z"));
+  });
+
+  test("settings reply old versus new with a confirm button; nothing changes until it is tapped", async () => {
+    const settings =
+      (advance_days: number | null, remind_at: string | null): CommandParser =>
+      async () => ({ tool: "update_settings", advance_days, remind_at });
+    const profile = () => db.profile.findFirstOrThrow({ select: { advanceDays: true, remindAt: true } });
+    const { t, message } = await typed(settings(5, "07:00"), "เตือนล่วงหน้า 5 วัน ตอน 7 โมงเช้า");
+    const flex = message as messagingApi.FlexMessage;
+    const bubble = flex.contents as messagingApi.FlexBubble;
+    const body = bubble.body!.contents.map((c) => (c as { text: string }).text);
+    expect(body).toEqual([copy.settingsAsk, "เตือนล่วงหน้า: 3 วัน → 5 วัน", "เวลาเตือน: 08:00 น. → 07:00 น."]);
+    expect((bubble.footer!.contents[0] as messagingApi.FlexButton).action).toEqual({
+      type: "postback",
+      label: copy.confirm,
+      data: "a=settings&n=5&t=07:00",
+    });
+    expect(await profile()).toEqual({ advanceDays: 3, remindAt: "08:00" });
+
+    expect((await tap(t, 2, "a=settings&n=5&t=07:00")).text).toBe(
+      copy.settingsSaved(["เตือนล่วงหน้า: 5 วัน", "เวลาเตือน: 07:00 น."]),
+    );
+    expect(await profile()).toEqual({ advanceDays: 5, remindAt: "07:00" });
+    expect((await tap(t, 3, "a=settings&n=5&t=07:00")).text).toBe(copy.noop);
+    expect((await tap(t, 4, "a=settings&t=25:00")).text).toBe(copy.noop);
+  });
+
+  test("a settings change to the values already set says so, with no button", async () => {
+    const { text } = await typed(
+      async () => ({ tool: "update_settings", advance_days: 3, remind_at: null }),
+      "เตือน 3 วัน",
+    );
+    expect(text).toBe(copy.settingsSame);
   });
 });

@@ -1,14 +1,41 @@
 import type { messagingApi, webhook } from "@line/bot-sdk";
+import { z } from "zod";
 import type { Deps } from "../app";
 import { byLineUser } from "../auth";
 import { copy } from "../copy";
 import { bangkok } from "../reminders/tick";
 import { thaiDate } from "./card";
 
+/** Profile settings a typed command may change; the same check guards the confirm postback's params. */
+export const settingsSchema = z.object({
+  advanceDays: z.int().min(0).max(30).optional(),
+  remindAt: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .optional(),
+});
+export type Settings = z.infer<typeof settingsSchema>;
+
+/** "เตือนล่วงหน้า: 3 วัน → 5 วัน" per changed setting (just the new value without `old`). */
+export const settingRows = (next: Settings, old?: Required<Settings>) =>
+  (["advanceDays", "remindAt"] as const).flatMap((k) => {
+    const v = next[k];
+    if (v === undefined) return [];
+    const fmt = (x: number | string) => (copy.settingValue[k] as (x: number | string) => string)(x);
+    return [`${copy.setting[k]}: ${old ? `${fmt(old[k])} → ` : ""}${fmt(v)}`];
+  });
+
+/** A YYYY-MM-DD postback date (Buddhist Era years folded to CE) as a UTC-midnight Date, or null. */
+const dateParam = (d: string | null) => {
+  if (!d || !z.iso.date().safeParse(d).success) return null;
+  const y = Number(d.slice(0, 4));
+  return new Date(`${y >= 2400 ? y - 543 : y}${d.slice(4)}T00:00:00Z`);
+};
+
 /**
  * Confirmation card postbacks. Each write is one conditional update on a draft (or an unsaved batch) owned by
  * this LINE user, so a repeated or stale tap matches nothing and gets the no-op reply. Reminder card actions (used,
- * undo, snooze) work the same way on active or consumed Items.
+ * undo, snooze) and typed-command picks (snooze or set a date with `d`, settings confirm) work the same way.
  */
 export async function cardAction(
   deps: Deps,
@@ -77,14 +104,41 @@ export async function cardAction(
     });
     return count && back.length ? copy.undone(back.join(", ")) : copy.noop;
   }
-  if (p.get("a") === "snooze") {
-    const it = await deps.db.item.findFirst({ where: { id, status: "active", ...mine }, select: { name: true } });
-    const tomorrow = new Date(bangkok(deps.now()).today.getTime() + 86_400_000);
+  if (p.get("a") === "snooze" || p.get("a") === "expiry") {
+    // Card tap: snooze to tomorrow. Typed command: the given date (snooze, or a new Reminder Date that ends a snooze).
+    const date = p.has("d")
+      ? dateParam(p.get("d"))
+      : p.get("a") === "snooze"
+        ? new Date(bangkok(deps.now()).today.getTime() + 86_400_000)
+        : null;
+    if (!date) return copy.noop;
+    const field = p.get("a") === "snooze" ? "snoozeUntil" : "reminderDate";
+    const where = {
+      id: ids,
+      status: "active",
+      ...mine,
+      OR: [{ [field]: null }, { [field]: { not: date } }],
+    };
+    const changed = (
+      await deps.db.item.findMany({ where, orderBy: { reminderDate: "asc" }, select: { name: true } })
+    ).map((it) => it.name);
     const { count } = await deps.db.item.updateMany({
-      where: { id, status: "active", ...mine, OR: [{ snoozeUntil: null }, { snoozeUntil: { not: tomorrow } }] },
-      data: { snoozeUntil: tomorrow },
+      where,
+      data: field === "snoozeUntil" ? { snoozeUntil: date } : { reminderDate: date, snoozeUntil: null },
     });
-    return count && it ? copy.snoozed(it.name) : copy.noop;
+    if (!count || !changed.length) return copy.noop;
+    const day = thaiDate(date.toISOString().slice(0, 10));
+    if (field === "reminderDate") return copy.expirySet(changed.join(", "), day);
+    return p.has("d") ? copy.snoozedUntil(changed.join(", "), day) : copy.snoozed(changed.join(", "));
+  }
+  if (p.get("a") === "settings") {
+    const parsed = settingsSchema.safeParse({
+      advanceDays: p.has("n") ? Number(p.get("n")) : undefined,
+      remindAt: p.get("t") ?? undefined,
+    });
+    if (!parsed.success || !settingRows(parsed.data).length) return copy.noop;
+    const { count } = await deps.db.profile.updateMany({ where: { ...mine, NOT: parsed.data }, data: parsed.data });
+    return count ? copy.settingsSaved(settingRows(parsed.data)) : copy.noop;
   }
 
   const item = await deps.db.item.findFirst({ where: draft, select: { name: true } });
