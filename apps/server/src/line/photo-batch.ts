@@ -231,6 +231,7 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
         notes: it.notes,
       })),
     });
+    // Operator tooling: a failed write must not cost the card.
     await writeCase(deps.storage, {
       userId,
       batchId,
@@ -240,7 +241,7 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
       hints,
       photoKeys,
       bytes,
-    });
+    }).catch((e) => console.warn("review case failed", e));
     // Barcode memory: the first saved name and front thumbnail win; a repeat purchase already used them.
     await deps.db.barcode.createMany({
       data: items.flatMap((it) =>

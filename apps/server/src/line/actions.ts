@@ -140,7 +140,7 @@ export async function cardAction(
     const day = thaiDate(isoDay(date));
     if (field === "reminderDate") {
       // A fixed date on a review case is its ground truth.
-      await addCorrections(deps.storage, rows, isoDay(date));
+      await addCorrections(deps.storage, rows, isoDay(date)).catch((e) => console.warn("review correction failed", e));
       return copy.expirySet(and(changed), day);
     }
     return params.has("d") ? copy.snoozedUntil(and(changed), day) : copy.snoozed(and(changed));

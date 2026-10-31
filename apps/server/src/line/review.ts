@@ -36,10 +36,10 @@ export async function writeCase(
   if (!flagged.length) return;
   const images = new Set(flagged.flatMap(({ it }) => it.images));
   await Promise.all(
-    [...images].map((n) => {
+    [...images].flatMap((n) => {
       const key = o.photoKeys[n - 1];
       const photo = o.bytes[n - 1];
-      return key && photo && storage.write(`review/${o.userId}/${o.batchId}/${key.split("/").at(-1)}`, photo);
+      return key && photo ? [storage.write(`review/${o.userId}/${o.batchId}/${key.split("/").at(-1)}`, photo)] : [];
     }),
   );
   const c: Case = {
