@@ -47,7 +47,8 @@ Decisions from the design session. The LINE bot server is built first. See `docs
   - `profiles`: `user_id` is both primary key and foreign key to `user.id`, on delete cascade. Holds `role` (`user` or `operator`) and `remind_at`. Created in Better Auth's `user.create.after` hook.
   - Domain tables point `user_id` at `user.id`: items, barcodes, photo_batches, reminders (from the PRD).
 - **Photos:** MinIO through `Bun.S3Client`.
-  - Bucket `photos`, with prefixes `originals/` and `thumbs/`.
+  - Bucket `photos`, with prefixes `originals/`, `thumbs/` and `review/` (ticket 18: photos where the date was missed, kept until delete-all).
+  - Export review cases to spike fixtures: from `apps/server`, `bun --env-file=../../.env scripts/export-review.ts`. It writes `spike/label-reader/fixtures/review-<read date>-<n>/` (photos `01.jpg`…, gitignored; `expected.draft.json` prefilled from the User's correction; `case.json`) and skips cases already exported (matched by `batch` in `case.json`). Check the draft and save it as `expected.json` before the spike scores it.
   - A lifecycle rule deletes `originals/` 30 days after upload. The PRD says 30 days after confirmation; the developer accepted this simplification.
   - Deleting a User must also delete their objects, because a DB cascade does not reach MinIO.
   - Result (ticket 03): MinIO no longer publishes images (`minio/minio` and `quay.io/minio/*` are gone), so `compose.yaml` uses Chainguard's daily rebuild `cgr.dev/chainguard/minio`. Root credentials are the `S3_*` values from the root `.env`. The one-off `minio-init` service (`cgr.dev/chainguard/minio-client:latest-dev`, which has a shell) creates the bucket and imports the `originals/` 30-day lifecycle rule; `mc ilm import` replaces the rules, so reruns are safe. Start both with `docker compose up -d minio minio-init`. Keys: `originals/<userId>/<batchId>/<imageId>.<ext>`. `Bun.S3Client` works against it with only `endpoint`, keys and `bucket`.
