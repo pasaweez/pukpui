@@ -1,0 +1,16 @@
+# Dev infra. Credentials match the dev defaults in .env.example.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: pukpui
+      POSTGRES_PASSWORD: pukpui
+      POSTGRES_DB: pukpui
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Creates pukpui_test for the webhook-seam tests (first start only).
+      - ./infra/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+volumes:
+  pgdata:

@@ -7,15 +7,21 @@
   },
   "scripts": {
     "dev": "bun --env-file=../../.env --watch src/index.ts",
-    "test": "bun test"
+    "db:migrate": "bun --env-file=../../.env prisma migrate dev",
+    "postinstall": "prisma generate",
+    "test": "DATABASE_URL=postgres://pukpui:pukpui@localhost:5432/pukpui_test prisma migrate deploy && bun test"
   },
   "dependencies": {
     "@line/bot-sdk": "^11.4.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "better-auth": "^1.7.14",
     "hono": "^4.13.14",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@pukpui/tsconfig": "workspace:*",
-    "@types/bun": "^1.4.4"
+    "@types/bun": "^1.4.4",
+    "prisma": "^7.10.1"
   }
 }
