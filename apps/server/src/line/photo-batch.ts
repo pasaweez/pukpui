@@ -2,10 +2,11 @@ import { HTTPFetchError, type messagingApi, type webhook } from "@line/bot-sdk";
 import sharp from "sharp";
 import type { Deps } from "../app";
 import { copy } from "../copy";
+import { addDays, bangkok, isoDay } from "../dates";
 import { readBarcodes } from "../label-reader/barcode";
 import { interpret } from "../label-reader/interpret";
+import { fridgeDays } from "../label-reader/shelf-life";
 import { confirmationMessages } from "./card";
-import { fridgeDays } from "../shelf-life";
 import { lineUser } from "./users";
 
 // The batch closes 3 s after the last photo, or after the last image set completes: the LINE extension
@@ -98,20 +99,19 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
     await deps.db.photoBatch.create({ data: { id: batchId, userId, photoKeys, photoHashes: hashes } });
 
     const hints = (await Promise.all(bytes.map((b, i) => readBarcodes(i + 1, b)))).flat();
-    const today = bangkokDate(deps.now());
+    const { today } = bangkok(deps.now());
     const read = await Promise.all(
       interpret(
         await deps.labelReader(bytes, hints),
-        today,
+        isoDay(today),
         hints.map((h) => h.value),
       ).map(async (it) => {
         if (it.reminder_date) return it;
         // No printed date: estimate from the fresh-food keeping time, counted from today; always Flagged.
         const days = await fridgeDays(deps.db, deps.estimator, it.name);
         if (days === null) return it;
-        const date = new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
         const flags = [...it.flags.filter((f) => f !== "no_reminder_date"), "estimated" as const];
-        return { ...it, reminder_date: date, reminder_source: "estimate" as const, flags };
+        return { ...it, reminder_date: isoDay(addDays(today, days)), reminder_source: "estimate" as const, flags };
       }),
     );
     const known = await deps.db.barcode.findMany({
@@ -174,8 +174,6 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
     );
   }
 }
-
-export const bangkokDate = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
 
 /** Reply with the first 5 messages; push the rest. An expired reply token falls back to push (logged). */
 async function send(deps: Deps, lineUserId: string, replyToken: string, messages: messagingApi.Message[]) {

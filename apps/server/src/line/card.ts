@@ -1,20 +1,22 @@
 import type { messagingApi } from "@line/bot-sdk";
 import { copy } from "../copy";
+import { thaiDate } from "../dates";
 import type { Item } from "../label-reader/interpret";
+import { postbackData } from "./actions";
 
 // LINE limits (Messaging API reference, checked 2026-10-31): a carousel holds at most 12 bubbles (50 KB JSON).
 export const BUBBLES_PER_CAROUSEL = 12;
 
+/** Bubbles split into carousels of ≤12, all with the same alt text. */
+export const carousels = (altText: string, bubbles: messagingApi.FlexBubble[]): messagingApi.FlexMessage[] =>
+  Array.from({ length: Math.ceil(bubbles.length / BUBBLES_PER_CAROUSEL) }, (_, i) => ({
+    type: "flex",
+    altText,
+    contents: { type: "carousel", contents: bubbles.slice(i * BUBBLES_PER_CAROUSEL, (i + 1) * BUBBLES_PER_CAROUSEL) },
+  }));
+
 const WARN = "#A14A06";
 const MUTED = "#8A96A3";
-
-export const thaiDate = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("th-TH", {
-    day: "numeric",
-    month: "short",
-    year: "2-digit",
-    timeZone: "UTC",
-  });
 
 const small = (text: string, color: string): messagingApi.FlexText => ({
   type: "text",
@@ -58,7 +60,7 @@ function bubble(it: Draft, i: number, n: number): messagingApi.FlexBubble {
           action: {
             type: "datetimepicker",
             label: copy.changeDate,
-            data: `a=date&i=${it.id}`,
+            data: postbackData("date", { i: it.id }),
             mode: "date",
             ...(it.reminder_date ? { initial: it.reminder_date } : {}),
           },
@@ -67,7 +69,7 @@ function bubble(it: Draft, i: number, n: number): messagingApi.FlexBubble {
           type: "button",
           style: "secondary",
           height: "sm",
-          action: { type: "postback", label: copy.remove, data: `a=remove&i=${it.id}` },
+          action: { type: "postback", label: copy.remove, data: postbackData("remove", { i: it.id }) },
         },
       ],
     },
@@ -77,15 +79,10 @@ function bubble(it: Draft, i: number, n: number): messagingApi.FlexBubble {
 /** The confirmation card for one Photo Batch: carousels of ≤12 bubbles, Save all, then a close-up request if needed. */
 export function confirmationMessages(batchId: string, items: Draft[]): messagingApi.Message[] {
   if (!items.length) return [{ type: "text", text: copy.noItems }];
-  const bubbles = items.map((it, i) => bubble(it, i, items.length));
-  const messages: messagingApi.Message[] = [];
-  for (let i = 0; i < bubbles.length; i += BUBBLES_PER_CAROUSEL) {
-    messages.push({
-      type: "flex",
-      altText: copy.cardAlt(items.length),
-      contents: { type: "carousel", contents: bubbles.slice(i, i + BUBBLES_PER_CAROUSEL) },
-    });
-  }
+  const messages: messagingApi.Message[] = carousels(
+    copy.cardAlt(items.length),
+    items.map((it, i) => bubble(it, i, items.length)),
+  );
   messages.push({
     type: "flex",
     altText: copy.saveAll,
@@ -99,7 +96,7 @@ export function confirmationMessages(batchId: string, items: Draft[]): messaging
           {
             type: "button",
             style: "primary",
-            action: { type: "postback", label: copy.saveAll, data: `a=save&b=${batchId}` },
+            action: { type: "postback", label: copy.saveAll, data: postbackData("save", { b: batchId }) },
           },
         ],
       },

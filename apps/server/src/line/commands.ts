@@ -1,13 +1,12 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import type { messagingApi } from "@line/bot-sdk";
 import { z } from "zod";
-import type { Deps } from "./app";
-import { copy } from "./copy";
-import { cardAction, settingRows, settingsSchema } from "./line/actions";
-import { thaiDate } from "./line/card";
-import { lineUser } from "./line/users";
-import { bangkok } from "./reminders/tick";
-import { HAIKU_PRICE } from "./shelf-life";
+import type { Deps } from "../app";
+import { anthropic, HAIKU, logUsage } from "../claude";
+import { copy } from "../copy";
+import { addDays, bangkok, daysBetween, isoDay, thaiDate } from "../dates";
+import { cardAction, postbackData, settingRows, settingsSchema } from "./actions";
+import { lineUser } from "./users";
 
 /** One active Item as the parser sees it; the parser answers with indexes into this list. */
 export type ParserItem = { name: string; reminderDate: string | null };
@@ -30,7 +29,6 @@ export type Command = z.infer<typeof commandSchema>;
 /** The User's text + their active Items + today's Bangkok date (YYYY-MM-DD) → exactly one command. The webhook seam gets a fake. */
 export type CommandParser = (text: string, items: ParserItem[], today: string) => Promise<Command>;
 
-const DAY = 86_400_000;
 const LIST_DAYS = 7;
 // ponytail: an "all of them" postback holds up to 7 UUIDs (+ a date) in LINE's 300-char data limit; more matches show the first 7.
 const MAX_CHOICES = 7;
@@ -48,13 +46,12 @@ export async function textCommand(
     orderBy: [{ reminderDate: { sort: "asc", nulls: "last" } }, { name: "asc" }],
     select: { id: true, name: true, reminderDate: true },
   });
-  const iso = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
   const { today } = bangkok(deps.now());
   const cmd = await deps
     .commandParser(
       text,
-      active.map((it) => ({ name: it.name, reminderDate: iso(it.reminderDate) })),
-      iso(today)!,
+      active.map((it) => ({ name: it.name, reminderDate: it.reminderDate && isoDay(it.reminderDate) })),
+      isoDay(today),
     )
     .catch((e) => {
       console.error("command parse failed", e);
@@ -65,22 +62,25 @@ export async function textCommand(
   if (cmd.tool === "ask_clarify") return cmd.question || copy.notUnderstood;
 
   if (cmd.tool === "list_expiring") {
-    const until = today.getTime() + LIST_DAYS * DAY;
-    const due = active.filter((it) => it.reminderDate && it.reminderDate.getTime() <= until).slice(0, MAX_LIST);
+    const until = addDays(today, LIST_DAYS);
+    const due = active
+      .filter((it) => it.reminderDate && it.reminderDate.getTime() <= until.getTime())
+      .slice(0, MAX_LIST);
     if (!due.length) return copy.nothingExpiring;
     const lines = due.map((it) =>
-      copy.expiringLine(
-        it.name,
-        thaiDate(iso(it.reminderDate)!),
-        Math.round((it.reminderDate!.getTime() - today.getTime()) / DAY),
-      ),
+      copy.expiringLine(it.name, thaiDate(isoDay(it.reminderDate!)), daysBetween(today, it.reminderDate!)),
     );
     return copy.expiring(lines);
   }
 
   if (cmd.tool === "delete_all_data") {
     // The card names this User, so after a delete the old card can't touch the fresh User a later message creates.
-    return confirmCard(copy.deleteAsk, [copy.deleteWhat], copy.deleteConfirm, `a=delete_all&u=${userId}`);
+    return confirmCard(
+      copy.deleteAsk,
+      [copy.deleteWhat],
+      copy.deleteConfirm,
+      postbackData("delete_all", { u: userId }),
+    );
   }
 
   if (cmd.tool === "update_settings") {
@@ -95,22 +95,16 @@ export async function textCommand(
     };
     const rows = settingRows(next, old);
     if (!rows.length) return copy.settingsSame;
-    const data = [
-      "a=settings",
-      next.advanceDays !== undefined && `n=${next.advanceDays}`,
-      next.remindAt && `t=${next.remindAt}`,
-    ]
-      .filter(Boolean)
-      .join("&");
+    const data = postbackData("settings", { n: next.advanceDays, t: next.remindAt });
     return confirmCard(copy.settingsAsk, rows, copy.confirm, data);
   }
 
   // Pick commands: one match is acted on right away; several get a pick (each choice, or all) via the card postbacks.
   const action = ({ consume_item: "used", snooze_reminder: "snooze", set_expiry: "expiry" } as const)[cmd.tool];
-  const postback = (ids: string) => `a=${action}&i=${ids}${"date" in cmd ? `&d=${cmd.date}` : ""}`;
+  const data = (ids: string) => postbackData(action, { i: ids, d: "date" in cmd ? cmd.date : undefined });
   const matches = [...new Set(cmd.items)].flatMap((i) => active[i - 1] ?? []);
   if (!matches.length) return copy.noMatch(cmd.name);
-  if (matches.length === 1) return cardAction(deps, lineUserId, { data: postback(matches[0]!.id) });
+  if (matches.length === 1) return cardAction(deps, lineUserId, { data: data(matches[0]!.id) });
   const shown = matches.slice(0, MAX_CHOICES);
   return {
     type: "text",
@@ -118,10 +112,10 @@ export async function textCommand(
     quickReply: {
       items: [
         ...shown.map((it) => {
-          const d = it.reminderDate ? ` ${thaiDate(iso(it.reminderDate)!)}` : "";
+          const d = it.reminderDate ? ` ${thaiDate(isoDay(it.reminderDate))}` : "";
           return {
             type: "action" as const,
-            action: { type: "postback" as const, label: it.name.slice(0, 20 - d.length) + d, data: postback(it.id) },
+            action: { type: "postback" as const, label: it.name.slice(0, 20 - d.length) + d, data: data(it.id) },
           };
         }),
         {
@@ -129,7 +123,7 @@ export async function textCommand(
           action: {
             type: "postback" as const,
             label: copy.allOfThem[action],
-            data: postback(shown.map((it) => it.id).join(",")),
+            data: data(shown.map((it) => it.id).join(",")),
           },
         },
       ],
@@ -160,7 +154,6 @@ const confirmCard = (ask: string, rows: string[], label: string, data: string): 
   },
 });
 
-const MODEL = "claude-haiku-5-5";
 const SYSTEM = `You are the command parser of Pukpui, a Thai LINE bot that remembers expiry dates of the user's kitchen items and reminds them every day. The user writes in Thai. You get today's date in Thailand, their active items as a numbered list (with each item's current date), and their message. Call exactly one tool.
 
 - consume_item: the user says something is used up, finished, eaten or thrown away (e.g. "นมหมดแล้ว", "กินไข่ไปแล้ว").
@@ -250,15 +243,14 @@ const TOOLS: Anthropic.Tool[] = [
 ];
 
 export function createCommandParser(apiKey: string): CommandParser {
-  // Pinned so a shell-level ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN can't redirect the calls.
-  const client = new Anthropic({ apiKey, baseURL: "https://api.anthropic.com", authToken: null });
+  const client = anthropic(apiKey);
   return async (text, items, today) => {
     const weekday = new Date(`${today}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
     const list = items
       .map((it, i) => `${i + 1}. ${it.name}${it.reminderDate ? ` (${it.reminderDate})` : ""}`)
       .join("\n");
     const res = await client.messages.create({
-      model: MODEL,
+      model: HAIKU,
       max_tokens: 1000,
       system: SYSTEM,
       tools: TOOLS,
@@ -267,20 +259,8 @@ export function createCommandParser(apiKey: string): CommandParser {
         { role: "user", content: `Today: ${today} (${weekday})\n\nItems:\n${list || "(none)"}\n\nMessage: ${text}` },
       ],
     });
-    const u = res.usage;
     const call = res.content.find((b) => b.type === "tool_use");
-    console.log(
-      JSON.stringify({
-        event: "command_parse",
-        text,
-        items: items.length,
-        tool: call?.name,
-        input: call?.input,
-        stop_reason: res.stop_reason,
-        usage: u,
-        cost_usd: Number(((u.input_tokens * HAIKU_PRICE[0] + u.output_tokens * HAIKU_PRICE[1]) / 1e6).toFixed(6)),
-      }),
-    );
+    logUsage("command_parse", HAIKU, res, { text, items: items.length, tool: call?.name, input: call?.input });
     if (!call) throw new Error(`command parser: stop_reason=${res.stop_reason}`);
     return commandSchema.parse({ tool: call.name, ...(call.input as object) });
   };
