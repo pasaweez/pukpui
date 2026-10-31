@@ -83,6 +83,16 @@ See ADR 0002.
 - **In git:** only `.env.example`.
 - **LIFF:** `VITE_LIFF_ID` is set at build time; it is not a secret.
 
+## Live chat check (agent-run)
+
+Each ticket that changes chat behaviour ends with the agent chatting with the dev OA itself, not only through tests.
+
+- Use ego-browser (run `ego-browser skill` first). The developer's LINE account is already signed in to the LINE Chrome extension there. Open the chat with "ปุกปุย [DEV]" (`@147mgygl`) only. Never open, message or change the production OA, which sits under the same LINE account.
+- Send text by typing into the chat box. Send photos with `setInputFiles()` on the extension's file input.
+- Photos come from `spike/label-reader/fixtures/batch-*/`. They are HEIC, so convert copies to JPEG in `$TMPDIR` first (`sips -s format jpeg`). Never copy them into the repo. Batches with `expected.json` give the ground truth to compare the card against.
+- Read the reply from the chat (snapshot or screenshot) and record what was sent and what came back in the ticket's checklist note.
+- The developer's phone check stays as a final sign-off; the agent check comes first so problems are found without the developer.
+
 ## Deployment
 
 See ADR 0001.

@@ -11,3 +11,4 @@
 - [ ] Greeting reply uses the template copy
 - [ ] Unfollow sets the profile blocked; follow again clears it
 - [ ] Webhook-seam tests against a real test database cover follow, re-follow and unfollow
+- [ ] Live chat check (agent-run, per `conventions.md`): after the agent's first message, the User, its LINE account link and its profile exist in Postgres; if the extension can block and unblock the OA, do so and check `blocked_at` is set and cleared

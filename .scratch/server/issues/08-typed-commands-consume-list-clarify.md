@@ -10,3 +10,4 @@
 - [ ] `consume_item`, `list_expiring` and `ask_clarify` are executed by the server; replies come from templates, except `ask_clarify`'s question
 - [ ] Quick-reply choices are postbacks with Item ids, idempotent
 - [ ] Webhook-seam tests with a fake parser cover single match, several matches, no match and listing
+- [ ] Live chat check (agent-run, per `conventions.md`): type each command (consume, list, an unclear message) in Thai and see the right reply and data change

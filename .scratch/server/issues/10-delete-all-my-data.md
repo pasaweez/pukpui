@@ -10,3 +10,4 @@
 - [ ] Confirming deletes the Better Auth user (cascading every row) and all their MinIO objects
 - [ ] Bucket lifecycle rule expires `originals/` after 30 days
 - [ ] Webhook-seam test: after confirm, no rows remain for that User and the fake storage saw the deletes
+- [ ] Live chat check (agent-run, per `conventions.md`): ask to delete all data, confirm, then see the list command return nothing and the photos gone from MinIO

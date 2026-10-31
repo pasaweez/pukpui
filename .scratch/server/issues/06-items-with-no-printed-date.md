@@ -11,3 +11,4 @@
 - [ ] Unknown foods: Haiku returns fridge days + confidence; the result is stored in the table
 - [ ] Estimated Reminder Dates always carry a Flag
 - [ ] Webhook-seam tests with a fake estimator cover table hit, table miss and the picker path
+- [ ] Live chat check (agent-run, per `conventions.md`): send a fixture photo with no printed date and see the shelf-life-based Reminder Date and its Flag on the card

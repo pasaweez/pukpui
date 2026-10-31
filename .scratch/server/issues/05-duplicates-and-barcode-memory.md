@@ -11,3 +11,4 @@
 - [ ] On save, barcode → product name + front thumbnail (`thumbs/` prefix) is remembered
 - [ ] A later Item with a known barcode uses the remembered name and thumbnail
 - [ ] Webhook-seam tests cover duplicates and a repeat purchase
+- [ ] Live chat check (agent-run, per `conventions.md`): send an already-saved fixture batch again and see the duplicate handling; send a barcode photo of a saved product and see the remembered name

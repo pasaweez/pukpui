@@ -11,3 +11,4 @@
 - [ ] Each Item records whether its date was edited before saving (for the 95% "confirmed without edit" metric)
 - [ ] Postbacks on an already-saved or removed draft reply with a harmless no-op message
 - [ ] Webhook-seam tests cover save, remove, date change and the repeated-tap cases
+- [ ] Live chat check (agent-run, per `conventions.md`): on a card from a fixture batch, tap Remove on one Item, change one date with the date picker, tap Save all, then tap Save all again on the same card and see the no-op reply

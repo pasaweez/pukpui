@@ -10,3 +10,4 @@
 - [ ] `set_expiry` sets the Reminder Date from typed dates, including Buddhist Era years
 - [ ] `update_settings` replies with old-versus-new and a confirm button; nothing changes before the confirm
 - [ ] Webhook-seam tests with a fake parser cover each command and the unconfirmed-settings case
+- [ ] Live chat check (agent-run, per `conventions.md`): type each command (snooze, set a date, change settings) in Thai and see the right reply and data change

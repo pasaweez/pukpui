@@ -16,3 +16,4 @@
 - [ ] Items with `low_confidence` or `no_reminder_date` prompt for a close-up photo
 - [ ] Interpret unit tests carried over and extended for the new rules; webhook-seam test with a fake label reader
 - [ ] Verify LINE delivers images as JPEG; note the result in the spec
+- [ ] Live chat check (agent-run, per `conventions.md`): send one fixture batch (JPEG copies) as a single Photo Batch; see the loading animation, then one card whose Items match the batch's `expected.json`; also send a batch larger than the bubble limit if fixtures allow

@@ -12,3 +12,4 @@
 - [ ] A text message gets a reply via the reply token (placeholder copy in Pukpui voice)
 - [ ] Webhook-seam test: signed fake payload through `app.request()`, fake LINE client records the reply; bad signature rejected
 - [ ] Manual: Tailscale Funnel exposes the dev server; webhook URL set and verified in the OA manager for `@147mgygl` only; a typed message gets the reply on a real phone
+- [ ] Live chat check (agent-run, per `conventions.md`): send a text to ปุกปุย [DEV] from the LINE extension in ego-browser and see our server's reply

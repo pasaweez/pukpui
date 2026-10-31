@@ -11,3 +11,4 @@
 - [ ] "หมดแล้ว" marks consumed with an undo button; "เตือนพรุ่งนี้" snoozes one day; both idempotent on old cards
 - [ ] Copy never says an Item past its date is safe
 - [ ] Tick tests with a fixed clock: who is pushed, what is in it, and a second tick or restart the same day pushes nothing
+- [ ] Live chat check (agent-run, per `conventions.md`): with saved Items due soon, set `remind_at` a minute ahead and see exactly one reminder arrive in the chat
