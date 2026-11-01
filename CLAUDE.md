@@ -36,4 +36,4 @@ See `.scratch/server/conventions.md` (Environments, Live chat check). In short:
 ## Git
 
 - Commit to `main`; never push (the developer pushes).
-- Never commit `.env*` (except `.env.example`), photos, or the developer's untracked files (`cover.*`, `icon*`, `prd.pdf`, `docs/research/`, `promo/`).
+- Never commit `.env*` (except `.env.example`) or photos.
