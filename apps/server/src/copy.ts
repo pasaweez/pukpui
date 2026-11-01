@@ -1,9 +1,12 @@
+import type { Span } from "./dates";
 import type { Flag, Item, Note } from "./label-reader/interpret";
 
 // All User-facing Thai text lives here (Pukpui voice, README "น้ำเสียงปุกปุย"). No emoji anywhere (copy.test.ts).
 /** Names in a Thai sentence: no comma lists, "นม และ ไข่". */
 export const and = (names: string[]) => names.join(" และ ");
 
+/** "1 ปี 4 เดือน 29 วัน", zero parts dropped. */
+const duration = ({ y, m, d }: Span) => [y && `${y} ปี`, m && `${m} เดือน`, d && `${d} วัน`].filter(Boolean).join(" ");
 export const copy = {
   greeting: "สวัสดีจ้า ปุกปุยเองน้า\nซื้ออะไรเข้าครัวมา ถ่ายรูปฉลากส่งมาได้เลย ปุกปุยจะจำวันหมดอายุไว้ แล้วมาสะกิดก่อนของเสียน้า",
 
@@ -76,8 +79,12 @@ export const copy = {
 
   // Daily reminder. Never say an Item past its date is still fine to eat.
   reminderAlt: (n: number) => `ปุกปุยมาสะกิดน้า มีของ ${n} อย่างใกล้ถึงวันแล้ว`,
-  daysLeft: (n: number) =>
-    n > 0 ? `อีก ${n} วันจะถึงวันที่บนฉลาก` : n === 0 ? "ถึงวันที่บนฉลากวันนี้แล้วน้า" : `เลยวันที่บนฉลากมา ${-n} วันแล้ว เช็กให้ดีก่อนกินน้า`,
+  daysLeft: (s: Span) =>
+    s.days > 0
+      ? `อีก ${duration(s)} จะถึงวันที่บนฉลาก`
+      : s.days === 0
+        ? "ถึงวันที่บนฉลากวันนี้แล้วน้า"
+        : `เลยวันที่บนฉลากมา ${duration(s)} แล้ว เช็กให้ดีก่อนกินน้า`,
   usedUp: "หมดแล้ว",
   snoozeTomorrow: "เตือนพรุ่งนี้",
   consumed: (name: string) => `โอเคจ้า ปุกปุยเอา ${name} ออกให้แล้วน้า`,

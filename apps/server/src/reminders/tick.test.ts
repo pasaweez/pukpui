@@ -2,6 +2,7 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import type { messagingApi } from "@line/bot-sdk";
 import type { LineClient } from "../app";
 import { copy } from "../copy";
+import { span } from "../dates";
 import { createDb } from "../db";
 import { remindTick } from "./tick";
 
@@ -150,8 +151,8 @@ test("copy for a past date never calls it safe", async () => {
   ]);
   const [p] = await tick(AT_8);
   const texts = JSON.stringify(p!.messages);
-  expect(texts).toContain(copy.daysLeft(-2));
-  expect(texts).toContain(copy.daysLeft(0));
-  expect(texts).toContain(copy.daysLeft(2));
-  expect(copy.daysLeft(-2)).not.toMatch(/ยังกินได้|ปลอดภัย/);
+  expect(texts).toContain(copy.daysLeft(span(new Date("2026-11-01"), new Date("2026-10-30"))));
+  expect(texts).toContain(copy.daysLeft(span(new Date("2026-11-01"), new Date("2026-11-01"))));
+  expect(texts).toContain(copy.daysLeft(span(new Date("2026-11-01"), new Date("2026-11-03"))));
+  expect(copy.daysLeft(span(new Date("2026-11-01"), new Date("2026-10-30")))).not.toMatch(/ยังกินได้|ปลอดภัย/);
 });

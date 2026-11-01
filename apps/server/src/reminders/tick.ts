@@ -1,7 +1,7 @@
 import type { messagingApi } from "@line/bot-sdk";
 import type { Deps } from "../app";
 import { copy } from "../copy";
-import { addDays, bangkok, daysBetween, isoDay, thaiDate } from "../dates";
+import { addDays, bangkok, isoDay, span, thaiDate } from "../dates";
 import { postbackData } from "../line/actions";
 import { BUBBLES_PER_CAROUSEL, carousels, hero } from "../line/card";
 import { photoUrl } from "../photos";
@@ -38,7 +38,7 @@ export function reminderBubble(it: Due, today: Date, photo: string | null): mess
           ? [
               {
                 type: "text" as const,
-                text: copy.daysLeft(daysBetween(today, it.reminderDate)),
+                text: copy.daysLeft(span(today, it.reminderDate)),
                 size: "xs" as const,
                 color: "#A14A06",
                 wrap: true,
