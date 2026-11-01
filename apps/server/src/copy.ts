@@ -40,7 +40,8 @@ export const copy = {
     `• ${name} (${date}) ${days > 0 ? `อีก ${days} วัน` : days === 0 ? "วันนี้" : `เลยมา ${-days} วันแล้ว`}`,
 
   // Saved card: Items are remembered as soon as they are read; the buttons fix mistakes afterwards.
-  cardAlt: (n: number) => `ปุกปุยอ่านฉลากได้ ${n} อย่าง ช่วยเช็กอีกทีน้า`,
+  cardAlt: (n: number) => `ปุกปุยจำไว้แล้ว ${n} อย่าง ถ้าอันไหนผิด กดแก้ที่การ์ดได้เลยน้า`,
+  cardSaved: "ปุกปุยจำไว้แล้ว",
   cardIndex: (i: number, n: number) => `อย่างที่ ${i} จาก ${n}`,
   noDate: "ไม่เจอวันหมดอายุบนฉลาก",
   noDateYet: "ยังไม่มีวัน", // list: an active Item without a Reminder Date

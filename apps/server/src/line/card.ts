@@ -17,6 +17,7 @@ export const carousels = (altText: string, bubbles: messagingApi.FlexBubble[]): 
 
 const WARN = "#A14A06";
 const MUTED = "#8A96A3";
+const OK = "#1E7B45"; // dark green, not LINE's #06C755: small text on white needs the contrast
 
 const small = (text: string, color: string): messagingApi.FlexText => ({
   type: "text",
@@ -68,6 +69,7 @@ function bubble(it: CardItem, i: number, n: number): messagingApi.FlexBubble {
       layout: "vertical",
       spacing: "sm",
       contents: [
+        { type: "text", text: copy.cardSaved, size: "xs", weight: "bold", color: OK },
         small(copy.cardIndex(i + 1, n), MUTED),
         { type: "text", text: it.name || "?", weight: "bold", size: "md", wrap: true },
         { type: "text", text: date, size: "sm", wrap: true },
