@@ -96,7 +96,12 @@ function bubble(it: CardItem, i: number, n: number): messagingApi.FlexBubble {
           type: "button",
           style: "secondary",
           height: "sm",
-          action: { type: "postback", label: copy.remove, data: postbackData("remove", { i: it.id }) },
+          action: {
+            type: "postback",
+            label: copy.remove,
+            data: postbackData("remove", { i: it.id }),
+            displayText: copy.saidRemove(it.name || "?"),
+          },
         },
       ],
     },

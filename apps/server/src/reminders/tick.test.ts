@@ -95,8 +95,8 @@ test("at the reminder time, one push lists the due Items nearest first; the row 
   const actions = (bubble.footer!.contents as messagingApi.FlexButton[]).map((b) => b.action);
   const egg = await db.item.findFirstOrThrow({ where: { name: "ไข่" } });
   expect(actions).toEqual([
-    { type: "postback", label: "หมดแล้ว", data: `a=used&i=${egg.id}` },
-    { type: "postback", label: "เตือนพรุ่งนี้", data: `a=snooze&i=${egg.id}` },
+    { type: "postback", label: "หมดแล้ว", data: `a=used&i=${egg.id}`, displayText: "ไข่ หมดแล้ว" },
+    { type: "postback", label: "เตือนพรุ่งนี้", data: `a=snooze&i=${egg.id}`, displayText: "เตือน ไข่ พรุ่งนี้" },
   ]);
 
   const rows = await db.reminder.findMany();

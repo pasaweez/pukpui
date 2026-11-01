@@ -94,7 +94,15 @@ export async function cardAction(
       text: copy.consumed(and(used)),
       quickReply: {
         items: [
-          { type: "action", action: { type: "postback", label: copy.undo, data: postbackData("undo", { i: id }) } },
+          {
+            type: "action",
+            action: {
+              type: "postback",
+              label: copy.undo,
+              data: postbackData("undo", { i: id }),
+              displayText: copy.undo,
+            },
+          },
         ],
       },
     };

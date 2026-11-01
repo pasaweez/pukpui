@@ -360,7 +360,7 @@ describe("Photo Batch", () => {
         mode: "date",
         initial: "2026-11-05",
       },
-      { type: "postback", label: copy.remove, data: `a=remove&i=${milk!.id}` },
+      { type: "postback", label: copy.remove, data: `a=remove&i=${milk!.id}`, displayText: copy.saidRemove("นมสด") },
     ]);
     expect(card.contents.contents[1]!.footer.contents[0]!.action).toMatchObject({ initial: "2027-01-31" });
     expect(card.contents.contents[1]!.footer.contents[1]!.action).toMatchObject({ data: `a=remove&i=${cheese!.id}` });
@@ -556,7 +556,12 @@ describe("Saved card actions", () => {
 
     expect(await tap(`a=used&i=${milk.id}`)).toBe(copy.consumed("นมสด"));
     expect(t.replies.at(-1)!.messages[0]!.quickReply).toEqual({
-      items: [{ type: "action", action: { type: "postback", label: copy.undo, data: `a=undo&i=${milk.id}` } }],
+      items: [
+        {
+          type: "action",
+          action: { type: "postback", label: copy.undo, data: `a=undo&i=${milk.id}`, displayText: copy.undo },
+        },
+      ],
     });
     expect((await item(milk.id)).status).toBe("consumed");
     expect(await tap(`a=used&i=${milk.id}`)).toBe(copy.noop);
@@ -1098,7 +1103,12 @@ describe("Typed commands", () => {
       type: "text",
       text: copy.consumed("ชีส"),
       quickReply: {
-        items: [{ type: "action", action: { type: "postback", label: copy.undo, data: `a=undo&i=${cheese.id}` } }],
+        items: [
+          {
+            type: "action",
+            action: { type: "postback", label: copy.undo, data: `a=undo&i=${cheese.id}`, displayText: copy.undo },
+          },
+        ],
       },
     });
     expect(cheese.status).toBe("consumed");
@@ -1113,11 +1123,32 @@ describe("Typed commands", () => {
       text: copy.whichOne.used("นม"),
       quickReply: {
         items: [
-          { type: "action", action: { type: "postback", label: "นมเปรี้ยว 30 ต.ค. 69", data: `a=used&i=${sour.id}` } },
-          { type: "action", action: { type: "postback", label: "นมสด 5 พ.ย. 69", data: `a=used&i=${fresh.id}` } },
           {
             type: "action",
-            action: { type: "postback", label: copy.allOfThem.used, data: `a=used&i=${sour.id},${fresh.id}` },
+            action: {
+              type: "postback",
+              label: "นมเปรี้ยว 30 ต.ค. 69",
+              data: `a=used&i=${sour.id}`,
+              displayText: "นมเปรี้ยว 30 ต.ค. 69",
+            },
+          },
+          {
+            type: "action",
+            action: {
+              type: "postback",
+              label: "นมสด 5 พ.ย. 69",
+              data: `a=used&i=${fresh.id}`,
+              displayText: "นมสด 5 พ.ย. 69",
+            },
+          },
+          {
+            type: "action",
+            action: {
+              type: "postback",
+              label: copy.allOfThem.used,
+              data: `a=used&i=${sour.id},${fresh.id}`,
+              displayText: copy.allOfThem.used,
+            },
           },
         ],
       },
@@ -1259,9 +1290,24 @@ describe("Typed commands", () => {
     const q = message as { text: string; quickReply: { items: { action: { label: string; data: string } }[] } };
     expect(q.text).toBe(copy.whichOne.snooze("นม"));
     expect(q.quickReply.items.map((it) => it.action)).toEqual([
-      { type: "postback", label: "นมเปรี้ยว 30 ต.ค. 69", data: `a=snooze&i=${sour.id}&d=2026-11-03` },
-      { type: "postback", label: "นมสด 5 พ.ย. 69", data: `a=snooze&i=${fresh.id}&d=2026-11-03` },
-      { type: "postback", label: copy.allOfThem.snooze, data: `a=snooze&i=${sour.id},${fresh.id}&d=2026-11-03` },
+      {
+        type: "postback",
+        label: "นมเปรี้ยว 30 ต.ค. 69",
+        data: `a=snooze&i=${sour.id}&d=2026-11-03`,
+        displayText: "นมเปรี้ยว 30 ต.ค. 69",
+      },
+      {
+        type: "postback",
+        label: "นมสด 5 พ.ย. 69",
+        data: `a=snooze&i=${fresh.id}&d=2026-11-03`,
+        displayText: "นมสด 5 พ.ย. 69",
+      },
+      {
+        type: "postback",
+        label: copy.allOfThem.snooze,
+        data: `a=snooze&i=${sour.id},${fresh.id}&d=2026-11-03`,
+        displayText: copy.allOfThem.snooze,
+      },
     ] as never);
     expect(sour.snoozeUntil).toBeNull();
     expect((await tap(t, 2, `a=snooze&i=${sour.id},${fresh.id}&d=2026-11-03`)).text).toBe(
@@ -1305,6 +1351,7 @@ describe("Typed commands", () => {
       type: "postback",
       label: copy.confirm,
       data: "a=settings&n=5&t=07:00",
+      displayText: copy.confirm,
     });
     expect(await profile()).toEqual({ advanceDays: 3, remindAt: "08:00" });
 
@@ -1379,6 +1426,7 @@ describe("Delete all my data", () => {
       type: "postback",
       label: copy.deleteConfirm,
       data: `a=delete_all&u=${user!.id}`,
+      displayText: copy.deleteConfirm,
     });
     expect(t.deleted).toEqual([]); // nothing deleted before the tap
     expect(await rows(user!.id)).toEqual([1, 1, 1, 1, 1, 1, 1]);
