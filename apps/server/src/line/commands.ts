@@ -139,7 +139,12 @@ export async function textCommand(
           const d = it.reminderDate ? ` ${thaiDate(isoDay(it.reminderDate))}` : "";
           return {
             type: "action" as const,
-            action: { type: "postback" as const, label: it.name.slice(0, 20 - d.length) + d, data: data(it.id) },
+            action: {
+              type: "postback" as const,
+              label: it.name.slice(0, 20 - d.length) + d,
+              data: data(it.id),
+              displayText: it.name + d,
+            },
           };
         }),
         {
@@ -147,6 +152,7 @@ export async function textCommand(
           action: {
             type: "postback" as const,
             label: copy.allOfThem[action],
+            displayText: copy.allOfThem[action],
             data: data(shown.map((it) => it.id).join(",")),
           },
         },
@@ -173,7 +179,7 @@ const confirmCard = (ask: string, rows: string[], label: string, data: string): 
     footer: {
       type: "box",
       layout: "vertical",
-      contents: [{ type: "button", style: "primary", action: { type: "postback", label, data } }],
+      contents: [{ type: "button", style: "primary", action: { type: "postback", label, data, displayText: label } }],
     },
   },
 });

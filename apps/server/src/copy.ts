@@ -68,7 +68,10 @@ export const copy = {
   remove: "ไม่เอาอันนี้",
   cardUpdated: "ปุกปุยรวมรูปใหม่กับรูปเมื่อกี้ให้แล้วน้า ใช้การ์ดอันใหม่นี้ได้เลย",
 
-  // Card actions (postbacks)
+  // Card actions (postbacks). `said*` is the button's displayText: it shows in the chat as the User's own message on tap.
+  saidRemove: (name: string) => `ไม่เอา ${name}`,
+  saidUsed: (name: string) => `${name} หมดแล้ว`,
+  saidSnooze: (name: string) => `เตือน ${name} พรุ่งนี้`,
   removed: (name: string) => `เอา ${name} ออกแล้วน้า`,
   noop: "อันนี้ปุกปุยทำให้แล้วน้า ไม่ต้องกดซ้ำจ้า",
   closeUp: (names: string[]) => `อ๊ะ ปุกปุยอ่านวันที่ของ ${and(names)} ไม่ชัดเลย ถ่ายใกล้ๆ ตรงวันที่ส่งมาอีกทีได้ไหมน้า`,
