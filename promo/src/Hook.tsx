@@ -1,11 +1,11 @@
 import React, { type ReactNode } from "react";
-import { AbsoluteFill, Img, Sequence, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Img, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { Bot, Dots, Fade, fontFamily, Hl, mascot, Me, Photo, Pop, s, Tap } from "./Promo";
 import { css } from "./styles";
 
 // Hook-model short (Trigger, Action, Variable Reward, Investment), animated chat only: no real footage or brands.
 export const HOOK_TOTAL = 30;
-const LINE_ID = "@pukpui"; // ponytail: placeholder until the production OA ID is known
+const LINE_ID = "@367mlgny"; // production OA; public/line-qr.svg encodes https://line.me/R/ti/p/@367mlgny
 
 const hookCss = `
 .cap { top: 170px; }
@@ -19,8 +19,11 @@ const hookCss = `
 .set .photo { width: 150px; height: 200px; }
 .set .photo > div:first-child { scale: .65; transform-origin: 30% 0; }
 .set .exp { font-size: 13px; left: 10px; right: 10px; }
-.outro img { width: 520px; }
-.outro .id { margin-top: 60px; background: #06C755; color: #fff; font-size: 96px; font-weight: 800; padding: 20px 80px; border-radius: 90px; }
+.outro img { width: 300px; }
+.outro .name { font-size: 120px; }
+.outro .qr { margin-top: 36px; background: #fff; padding: 24px; border-radius: 40px; box-shadow: 0 30px 70px rgba(46,42,40,.22); }
+.outro .qr img { width: 500px; display: block; }
+.outro .id { margin-top: 40px; background: #06C755; color: #fff; font-size: 72px; font-weight: 800; padding: 14px 64px; border-radius: 90px; }
 .outro .link { margin-top: 28px; font-size: 48px; font-weight: 500; }
 `;
 
@@ -103,8 +106,9 @@ const Cta = () => {
     <AbsoluteFill className="outro">
       <Pop at={0.1} style={{ translate: `0 ${bob}px` }}><Img src={mascot} /></Pop>
       <Pop at={0.4} className="name">ปุกปุย</Pop>
-      <Pop at={0.7} className="tag">เพิ่มเพื่อนใน LINE</Pop>
-      <Pop at={1.0} className="id">{LINE_ID}</Pop>
+      <Pop at={0.6} className="tag">สแกนเพิ่มเพื่อนใน LINE</Pop>
+      <Pop at={0.8} className="qr"><Img src={staticFile("line-qr.svg")} /></Pop>
+      <Pop at={1.1} className="id">{LINE_ID}</Pop>
       <Pop at={1.4} className="link">ลิงก์ในโปรไฟล์</Pop>
     </AbsoluteFill>
   );
