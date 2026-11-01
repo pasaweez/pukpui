@@ -1,6 +1,6 @@
 # Build from the repo root: docker build -f apps/server/Dockerfile .
 # Debian (glibc) base: sharp's prebuilt linux binaries and Prisma's schema engine both expect glibc.
-FROM oven/bun:1-slim
+FROM oven/bun:1.4.4-slim
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY packages/tsconfig packages/tsconfig
