@@ -103,14 +103,13 @@ function bubble(it: CardItem, i: number, n: number): messagingApi.FlexBubble {
   };
 }
 
-/** The saved card for one Photo Batch: carousels of ≤12 bubbles, how many were remembered, then a close-up request if needed. */
+/** The saved card for one Photo Batch: carousels of ≤12 bubbles, then a close-up request if needed. */
 export function savedCard(items: CardItem[]): messagingApi.Message[] {
   if (!items.length) return [{ type: "text", text: copy.noItems }];
   const messages: messagingApi.Message[] = carousels(
     copy.cardAlt(items.length),
     items.map((it, i) => bubble(it, i, items.length)),
   );
-  messages.push({ type: "text", text: copy.savedCard(items.length) });
   const unclear = items.filter((it) => it.flags.some((f) => f === "low_confidence" || f === "no_reminder_date"));
   if (unclear.length) messages.push({ type: "text", text: copy.closeUp(unclear.map((it) => it.name)) });
   return messages;

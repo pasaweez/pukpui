@@ -66,7 +66,6 @@ export const copy = {
   } satisfies Record<Note, string>,
   changeDate: "แก้วันที่",
   remove: "ไม่เอาอันนี้",
-  savedCard: (n: number) => `เย้! ปุกปุยจำไว้แล้ว ${n} อย่าง ถ้าอันไหนผิด กดแก้ที่การ์ดได้เลยน้า`,
   cardUpdated: "ปุกปุยรวมรูปใหม่กับรูปเมื่อกี้ให้แล้วน้า ใช้การ์ดอันใหม่นี้ได้เลย",
 
   // Card actions (postbacks)
