@@ -315,7 +315,7 @@ describe("Photo Batch", () => {
     const [reply] = t.replies;
     expect(reply!.replyToken).toBe("reply-3");
     const card = reply!.messages[0] as unknown as Carousel;
-    expect(reply!.messages).toHaveLength(2);
+    expect(reply!.messages).toHaveLength(1);
     expect(card.contents.contents.map(texts)).toEqual([
       [copy.cardIndex(1, 2), "นมสด", "หมดอายุ 5 พ.ย. 69"],
       [copy.cardIndex(2, 2), "ชีส", "หมดอายุ 31 ม.ค. 70", copy.note.month_end],
@@ -364,7 +364,7 @@ describe("Photo Batch", () => {
     ]);
     expect(card.contents.contents[1]!.footer.contents[0]!.action).toMatchObject({ initial: "2027-01-31" });
     expect(card.contents.contents[1]!.footer.contents[1]!.action).toMatchObject({ data: `a=remove&i=${cheese!.id}` });
-    expect(reply!.messages[1]).toEqual({ type: "text", text: copy.savedCard(2) });
+    expect(reply!.messages).toHaveLength(1);
   });
 
   test("an image set closes 3 s after its total arrives, in image-set order, across requests", async () => {
@@ -405,10 +405,9 @@ describe("Photo Batch", () => {
     await t.elapse();
 
     const messages = t.replies[0]!.messages;
-    expect(messages.map((m) => m.type)).toEqual(["flex", "flex", "text", "text"]);
-    expect(messages[2]).toEqual({ type: "text", text: copy.savedCard(13) });
+    expect(messages.map((m) => m.type)).toEqual(["flex", "flex", "text"]);
     expect((messages as unknown as Carousel[]).slice(0, 2).map((m) => m.contents.contents.length)).toEqual([12, 1]);
-    expect(messages[3]).toEqual({ type: "text", text: copy.closeUp(["ซอส", "ขวดโหล"]) });
+    expect(messages[2]).toEqual({ type: "text", text: copy.closeUp(["ซอส", "ขวดโหล"]) });
     expect(texts((messages[0] as unknown as Carousel).contents.contents[4]!)).toContain(copy.flag.low_confidence);
     expect(texts((messages[1] as unknown as Carousel).contents.contents[0]!)).toEqual([
       copy.cardIndex(13, 13),
@@ -683,7 +682,7 @@ describe("Photos sent one by one", () => {
       data: string;
     };
     expect(second!.messages[0]).toEqual({ type: "text", text: copy.cardUpdated });
-    expect(second!.messages[2]).toEqual({ type: "text", text: copy.savedCard(1) });
+    expect(second!.messages).toHaveLength(2);
     const card = (second!.messages[1] as unknown as Carousel).contents.contents;
     expect(card.map(texts)).toEqual([[copy.cardIndex(1, 1), "นมสด", "หมดอายุ 20 พ.ย. 69"]]);
     const res = await t.app.request(new URL((card[0] as unknown as { hero: { url: string } }).hero.url).pathname);
@@ -946,7 +945,7 @@ describe("Items with no printed date", () => {
       [copy.cardIndex(2, 2), "ไข่ไก่ เบอร์ 2", "ปุกปุยกะว่าควรกินก่อน 21 พ.ย. 69", copy.flag.estimated],
     ]);
     expect(bubbles[0]!.footer.contents[0]!.action).toMatchObject({ type: "datetimepicker", initial: "2026-11-01" });
-    expect(messages.map((m) => m.type)).toEqual(["flex", "text"]); // no close-up request for fresh food
+    expect(messages.map((m) => m.type)).toEqual(["flex"]); // no close-up request for fresh food
     expect(items.find((i) => i.name === "อกไก่ ตลาด")).toMatchObject({
       reminderDate: new Date("2026-11-01T00:00:00Z"),
       reminderSource: "estimate",
