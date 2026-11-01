@@ -3,3 +3,7 @@
 .env.*
 !.env.example
 node_modules/
+# compose.prod.yaml bind dirs, if the prod definition is run from a checkout
+/pgdata/
+/miniodata/
+/dumps/

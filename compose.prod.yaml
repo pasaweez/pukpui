@@ -1,12 +1,15 @@
-# Home-machine stack (ADR 0001): cloudflared is the only ingress, no published ports.
-#   docker compose -f compose.prod.yaml --env-file .env.production up -d --build
+# Lab stack on helix-hs-01 (ADR 0001): the host's tunnel reaches `server` as pukpui-server on the external
+# `proxy` network; no published ports. Run from /srv/apps/pukpui-prod (Compose file and env file only, no checkout):
+#   docker compose -f compose.prod.yaml --env-file .env.production pull
+#   docker compose -f compose.prod.yaml --env-file .env.production up -d
 # --env-file feeds the ${...} values below; env_file passes the same file into the server.
 # Own project name, so it never touches the dev stack (compose.yaml) or its volumes.
+# Bind dirs: postgres chowns ./pgdata itself; MinIO runs as 65532, so `chown 65532:65532 miniodata` on the host first.
 name: pukpui-prod
 
 services:
   server:
-    build: { context: ., dockerfile: apps/server/Dockerfile }
+    image: ghcr.io/pasaweez/pukpui-server:${PUKPUI_IMAGE_TAG:?set PUKPUI_IMAGE_TAG (a commit SHA) in .env.production}
     restart: unless-stopped
     init: true # bun as PID 1 ignores SIGTERM; tini forwards it so `stop` is clean.
     env_file: ${ENV_FILE:-.env.production}
@@ -14,6 +17,9 @@ services:
       # In-network hosts win over whatever the env file says.
       DATABASE_URL: postgres://pukpui:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@postgres:5432/pukpui
       S3_ENDPOINT: http://minio:9000
+    networks:
+      default:
+      proxy: { aliases: [pukpui-server] } # unique on the shared network, unlike `server`
     depends_on:
       postgres: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
@@ -24,29 +30,32 @@ services:
       start_interval: 2s
 
   postgres:
-    image: postgres:17
+    image: postgres:17.11
     restart: unless-stopped
     environment:
       POSTGRES_USER: pukpui
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
       POSTGRES_DB: pukpui
-    volumes: [pgdata:/var/lib/postgresql/data]
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+      # Nightly `pg_dump -Fc -f /dumps/pukpui.dump` (docker exec) lands here for the host Backup.
+      - ./dumps:/dumps
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "pukpui"]
       interval: 5s
 
   minio:
-    image: cgr.dev/chainguard/minio
+    image: cgr.dev/chainguard/minio:latest@sha256:3b6e40c30ecd5cea627e382ff0b82ca841f58c52294578787043ee80c8ef7c82
     restart: unless-stopped
     command: server /data
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
-    volumes: [miniodata:/data]
+    volumes: [./miniodata:/data]
 
   # Same one-off as in compose.yaml: bucket plus the 30-day expiry on originals/.
   minio-init:
-    image: cgr.dev/chainguard/minio-client:latest-dev
+    image: cgr.dev/chainguard/minio-client:latest-dev@sha256:a8a0480cb7356bf1c1f6e348b483a161c727a5c77ca574899e5a045686492bbe
     depends_on: [minio]
     environment:
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
@@ -60,16 +69,5 @@ services:
         echo '{"Rules":[{"ID":"originals-30d","Status":"Enabled","Filter":{"Prefix":"originals/"},"Expiration":{"Days":30}}]}' |
         mc ilm import "local/$$S3_BUCKET"
 
-  cloudflared:
-    image: cloudflare/cloudflared
-    restart: unless-stopped
-    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
-    environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
-    volumes: [./infra/cloudflared.yml:/etc/cloudflared/config.yml:ro]
-    depends_on:
-      server: { condition: service_healthy }
-
-volumes:
-  pgdata:
-  miniodata:
+networks:
+  proxy: { external: true } # the host's network, shared with its cloudflared

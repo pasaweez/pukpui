@@ -20,3 +20,4 @@ Pukpui runs on one home machine. The monorepo has a backend (`apps/server`) and 
 - Same origin for frontends and API: no CORS, and session cookies work without cross-site settings.
 - Frontends can be rebuilt and redeployed without restarting the server.
 - One more container per frontend than "server serves static". Routing lives in the tunnel config, not in code.
+- Production runs on the lab host `helix-hs-01` (2026-11-01). The tunnel and its routes belong to the host: its remotely managed tunnel sends `pukpui.helix-code-labs.com` `^/(webhook/line$|api/)` to `http://pukpui-server:3000`, everything else to 404. Pukpui's Compose file brings no `cloudflared`; the server joins the host's external `proxy` network under the alias `pukpui-server`. New routes (`/liff/*`, `/admin/*`) are added on the host's tunnel.
