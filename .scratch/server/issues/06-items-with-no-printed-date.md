@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [x] Researched fresh-food table loaded as seed data — `shelf_life` migration inserts 87 lookup keys from the fridge rows (`days_use`) of `docs/research/fresh-food-shelf-life.md`, Thai names shortened to lookup keys; matched as the longest key contained in the Item name. The research file is still unreviewed/untracked: the developer should review it, then the seed values.
+- [x] Researched fresh-food table loaded as seed data — `shelf_life` migration inserts 87 lookup keys from the fridge rows (`days_use`) of `docs/research/fresh-food-shelf-life.md`, Thai names shortened to lookup keys; matched as the longest key contained in the Item name. The research file is still unreviewed: the developer should review it, then the seed values.
 - [x] Card for a no-date Item offers the date picker and, when available, the estimated date — "ปุกปุยกะว่าควรกินก่อน <date>" (today Bangkok + fridge days, `reminder_source` `estimate`), picker preset to it; no close-up request for estimated Items. Accepting = Save all.
 - [x] Unknown foods: Haiku returns fridge days + confidence; the result is stored in the table — `src/shelf-life.ts`, `claude-haiku-5-5` effort low, JSON schema; `fridge_days` may be null (not a perishable food), which is not stored. A failed call falls back to the picker.
 - [x] Estimated Reminder Dates always carry a Flag — `estimated` replaces `no_reminder_date`.
