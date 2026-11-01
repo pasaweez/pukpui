@@ -5,7 +5,7 @@ import { copy } from "../copy";
 import { addDays, bangkok, isoDay } from "../dates";
 import { readBarcodes } from "../label-reader/barcode";
 import { interpret, REVIEW_FLAGS } from "../label-reader/interpret";
-import { PROMPT_VERSION } from "../label-reader/read";
+import { LONG_EDGE, PROMPT_VERSION } from "../label-reader/read";
 import { fridgeDays } from "../label-reader/shelf-life";
 import { photoUrl } from "../photos";
 import { deletePrefix } from "../storage";
@@ -21,6 +21,36 @@ const MESSAGES_PER_REQUEST = 5; // LINE reply/push limit
 // A photo sent within 5 min of the User's latest card joins that card's Photo Batch while no one has fixed an Item on it
 // (in-app camera: one photo per send).
 export const MERGE_MS = 5 * 60_000;
+
+const STRIP = 3; // the card's date strip is 3:1
+
+/** The date strip cut from the date photo around the reader's date_box (padded, grown to 3:1, kept inside the photo),
+ * as JPEG ≤1024 px; null if there is no usable box. */
+export async function dateStrip(photo: Uint8Array, box: number[] | null | undefined): Promise<Buffer | null> {
+  if (box?.length !== 4) return null;
+  const { data, info } = await sharp(photo).rotate().raw().toBuffer({ resolveWithObject: true });
+  const { width: W, height: H } = info;
+  const s = Math.max(W, H) / Math.min(LONG_EDGE, Math.max(W, H)); // the reader saw toJpeg's ≤1024 px copy
+  const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), max);
+  const [x0, y0, x1, y1] = [clamp(box[0]! * s, W), clamp(box[1]! * s, H), clamp(box[2]! * s, W), clamp(box[3]! * s, H)];
+  if (!(x1 > x0 && y1 > y0)) return null;
+  const pad = 0.25 * Math.max(x1 - x0, y1 - y0);
+  let w = x1 - x0 + 2 * pad;
+  let h = y1 - y0 + 2 * pad;
+  if (w / h > STRIP) h = w / STRIP;
+  else w = h * STRIP;
+  // ponytail: a date printed vertically makes a tall box, so the strip shrinks to the photo's width and shows it small.
+  const fit = Math.min(1, W / w, H / h);
+  w = Math.max(1, Math.round(w * fit));
+  h = Math.max(1, Math.round(h * fit));
+  const left = Math.round(clamp((x0 + x1) / 2 - w / 2, W - w));
+  const top = Math.round(clamp((y0 + y1) / 2 - h / 2, H - h));
+  return sharp(data, { raw: info })
+    .extract({ left, top, width: w, height: h })
+    .resize(LONG_EDGE, LONG_EDGE, { fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 85 })
+    .toBuffer();
+}
 
 type Photo = { messageId: string; replyToken: string; setId?: string; index?: number };
 
@@ -184,10 +214,12 @@ async function readBatch(deps: Deps, lineUserId: string, arrived: Photo[]) {
           it.front_image != null && it.images.includes(it.front_image)
             ? it.front_image
             : (it.images.find((n) => !hints.some((h) => h.image === n)) ?? it.images[0] ?? 0);
-        // The date photo becomes the right half of the card's hero (also for a remembered barcode: its date is new), unless it is the front.
+        // The printed date, cut from the date photo, becomes a strip under the card's hero (also for a remembered barcode: its date is new).
         const dateId = it.date_image != null && it.images.includes(it.date_image) ? it.date_image : 0;
-        const datePhoto = dateId !== frontId ? bytes[dateId - 1] : undefined;
-        const dateThumbKey = datePhoto ? await thumb(`thumbs/${userId}/${id}-date.jpg`, datePhoto) : null;
+        const datePhoto = bytes[dateId - 1];
+        const strip = datePhoto ? await dateStrip(datePhoto, it.date_box) : null;
+        const dateThumbKey = strip ? `thumbs/${userId}/${id}-date.jpg` : null;
+        if (strip) await deps.storage.write(dateThumbKey!, strip, { type: "image/jpeg" });
         const memory = it.barcode && known.find((k) => k.code === it.barcode);
         if (memory)
           return {

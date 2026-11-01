@@ -35,20 +35,22 @@ export const hero = (url: string): messagingApi.FlexImage => ({
   aspectMode: "cover",
 });
 
-/** Hero with the front photo on the left half and the date photo on the right, same 4:3 overall (two 2:3 halves);
- * tapping the date half opens the date photo (Flex box uri action: Messaging API reference, checked 2026-10-31). */
-const sideBySideHero = (front: string, date: string): messagingApi.FlexBox => {
-  const half = (url: string): messagingApi.FlexImage => ({ ...hero(url), aspectRatio: "2:3" });
-  return {
-    type: "box",
-    layout: "horizontal",
-    paddingAll: "0px",
-    contents: [
-      { type: "box", layout: "vertical", flex: 1, contents: [half(front)] },
-      { type: "box", layout: "vertical", flex: 1, action: { type: "uri", uri: date }, contents: [half(date)] },
-    ],
-  };
-};
+/** Hero with the front photo and, under it, a 3:1 strip of the printed date;
+ * tapping the strip opens it (Flex box uri action: Messaging API reference, checked 2026-10-31). */
+const dateHero = (front: string, date: string): messagingApi.FlexBox => ({
+  type: "box",
+  layout: "vertical",
+  paddingAll: "0px",
+  contents: [
+    hero(front),
+    {
+      type: "box",
+      layout: "vertical",
+      action: { type: "uri", uri: date },
+      contents: [{ ...hero(date), aspectRatio: "3:1" }],
+    },
+  ],
+});
 
 type CardItem = Item & { id: string; photo: string | null; datePhoto: string | null };
 
@@ -60,7 +62,7 @@ function bubble(it: CardItem, i: number, n: number): messagingApi.FlexBubble {
   return {
     type: "bubble",
     size: "kilo",
-    ...(it.photo ? { hero: it.datePhoto ? sideBySideHero(it.photo, it.datePhoto) : hero(it.photo) } : {}),
+    ...(it.photo ? { hero: it.datePhoto ? dateHero(it.photo, it.datePhoto) : hero(it.photo) } : {}),
     body: {
       type: "box",
       layout: "vertical",
