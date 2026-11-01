@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render": "remotion render src/index.ts Promo out/pukpui-promo.mp4"
+    "render": "remotion render src/index.ts Promo out/pukpui-promo.mp4",
+    "render:hook": "remotion render src/index.ts Hook out/pukpui-hook.mp4"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.539",

@@ -3,15 +3,15 @@ import { loadFont } from "@remotion/google-fonts/Kanit";
 import { AbsoluteFill, interpolate, Img, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { css } from "./styles";
 
-const { fontFamily } = loadFont("normal", { weights: ["400", "500", "700", "800"], subsets: ["thai", "latin"] });
+export const { fontFamily } = loadFont("normal", { weights: ["400", "500", "700", "800"], subsets: ["thai", "latin"] });
 
 export const FPS = 30;
 export const TOTAL = 28;
-const mascot = staticFile("pukpui.svg");
-const s = (sec: number) => Math.round(sec * FPS);
+export const mascot = staticFile("pukpui.svg");
+export const s = (sec: number) => Math.round(sec * FPS);
 
 // Pops in at `at` seconds (relative to the enclosing Sequence).
-const Pop = ({ at, className, style, children }: { at: number; className?: string; style?: CSSProperties; children?: ReactNode }) => {
+export const Pop = ({ at, className, style, children }: { at: number; className?: string; style?: CSSProperties; children?: ReactNode }) => {
   const frame = useCurrentFrame();
   const p = spring({ frame: frame - s(at), fps: FPS, config: { damping: 11, mass: 0.6 } });
   const opacity = interpolate(frame - s(at), [0, 5], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
@@ -23,7 +23,7 @@ const Pop = ({ at, className, style, children }: { at: number; className?: strin
 };
 
 // Fades its children in and out over the enclosing Sequence's duration.
-const Fade = ({ children, fadeIn = true }: { children: ReactNode; fadeIn?: boolean }) => {
+export const Fade = ({ children, fadeIn = true }: { children: ReactNode; fadeIn?: boolean }) => {
   const frame = useCurrentFrame();
   const { durationInFrames: d } = useVideoConfig();
   const opacity = interpolate(frame, [0, 8, d - 8, d], [fadeIn ? 0 : 1, 1, 1, 0], { extrapolateRight: "clamp" });
@@ -73,7 +73,7 @@ const Photo = ({ kind, label }: { kind: "carton" | "cup"; label: string }) => (
   </div>
 );
 
-const Hl = ({ children }: { children: ReactNode }) => <span className="hl">{children}</span>;
+export const Hl = ({ children }: { children: ReactNode }) => <span className="hl">{children}</span>;
 
 // One entry per phone scene: caption above, chat inside the phone.
 const scenes: { sec: number; caption: ReactNode; chat: ReactNode }[] = [
