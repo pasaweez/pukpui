@@ -31,13 +31,13 @@ export const Fade = ({ children, fadeIn = true }: { children: ReactNode; fadeIn?
 };
 
 // Finger tap ripple on a button at `at` seconds.
-const Tap = ({ at }: { at: number }) => {
+export const Tap = ({ at }: { at: number }) => {
   const p = (useCurrentFrame() - s(at)) / s(0.6);
   if (p < 0 || p > 1) return null;
   return <div className="tap" style={{ opacity: 1 - p, transform: `scale(${0.4 + p})` }} />;
 };
 
-const Dots = () => {
+export const Dots = () => {
   const t = useCurrentFrame() / FPS;
   return (
     <div className="msg dots">
@@ -55,18 +55,18 @@ const Caption = ({ small, children }: { small: string; children: ReactNode }) =>
   </div>
 );
 
-const Bot = ({ at, children }: { at: number; children: ReactNode }) => (
+export const Bot = ({ at, children }: { at: number; children: ReactNode }) => (
   <Pop at={at} className="row">
     <Img src={mascot} />
     {children}
   </Pop>
 );
 
-const Me = ({ at, children }: { at: number; children: ReactNode }) => (
+export const Me = ({ at, children }: { at: number; children: ReactNode }) => (
   <Pop at={at} className="row me">{children}</Pop>
 );
 
-const Photo = ({ kind, label }: { kind: "carton" | "cup"; label: string }) => (
+export const Photo = ({ kind, label }: { kind: "carton" | "cup" | "bottle"; label: string }) => (
   <div className="photo">
     <div className={kind} />
     <div className="exp">{label}</div>
