@@ -1469,9 +1469,9 @@ describe("Review log (photos where the date was missed)", () => {
     const prefix = `review/${user!.id}/${batch.id}/`;
 
     expect([item("นมสด"), item("ซอส"), item("ชา")].map((it) => [it.readFlags, it.promptVersion])).toEqual([
-      [[], "v7"],
-      [["no_reminder_date"], "v7"],
-      [["unlabeled_date"], "v7"],
+      [[], "v8"],
+      [["no_reminder_date"], "v8"],
+      [["unlabeled_date"], "v8"],
     ]);
     expect([...t.stored.keys()].filter((k) => k.startsWith("review/")).toSorted()).toEqual([
       `${prefix}2.jpg`,

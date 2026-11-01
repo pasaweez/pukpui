@@ -3,9 +3,9 @@ import sharp from "sharp";
 import { anthropic, logUsage, SONNET } from "../claude";
 import type { BarcodeHint } from "./barcode";
 
-// Copied from spike/label-reader/src/read.ts (prompt v4; v5 adds front_image and date_image; v6 adds the "BF" marker; v7 adds date_box). Spike-only parts (cache, budget, CLI, batch runner) dropped.
+// Copied from spike/label-reader/src/read.ts (prompt v4; v5 adds front_image and date_image; v6 adds the "BF" marker; v7 adds date_box; v8: a marker covers a date on the next line, separator-less dates like "120127" are DDMMYY). Spike-only parts (cache, budget, CLI, batch runner) dropped.
 
-export const PROMPT_VERSION = "v7";
+export const PROMPT_VERSION = "v8";
 export const LONG_EDGE = 1024;
 
 export const SYSTEM = `You read product labels on kitchen items (inside and outside the fridge) from a Photo Batch: photos a Thai user sent at once. Photos are numbered by the "[image N]" marker before each one. Several photos may show the same product (front, back, lid, bottom), in any order.
@@ -18,12 +18,13 @@ For each item:
   - MFG: "MFG", "MFD", "ผลิต", "วันผลิต", "P".
   - EXP: "EXP", "หมดอายุ", "วันหมดอายุ", "E".
   - BBF (any best-before date): "BBF", "BF", "BB", "BBD", "BBE", "Best before", "Best before end", "Best by", "Best if used by", "ควรบริโภคก่อน", "賞味期限".
+  - A marker also covers a date printed beside it or on the next line, e.g. "ควรบริโภคก่อน/Before" above "120127 1BH2" is a BBF.
   - Write as YYYY-MM-DD. If the label has only month and year, write YYYY-MM. Do not invent a day.
-  - Thai labels usually print day first (DD/MM/YY). Use month names or impossible values (>12) to resolve order when present.
+  - Thai labels usually print day first (DD/MM/YY). Six digits with no separator are DDMMYY: "120127" is 2027-01-12. Letters or digits after the date (e.g. "1BH2") are a lot code, not a date. Use month names or impossible values (>12) to resolve order when present.
   - Buddhist Era years: 4-digit years above 2400 are BE; subtract 543. Two-digit years 50-99 are BE (25YY); 00-49 are CE (20YY).
   - Absent from the label: null.
 - shelf_life: a keeping period counted from MFG, e.g. "อายุ 12 เดือน", "best within 6 months of manufacture". Otherwise null.
-- unlabeled_dates: dates printed without any marker, in the same format. Never guess their type.
+- unlabeled_dates: dates printed without any marker, converted to the same YYYY-MM-DD or YYYY-MM format. Never guess their type.
 - raw_text: the date-related text exactly as printed, across all of the item's images, e.g. "MFG 12/03/24 EXP 12/03/26".
 - front_image: the image id from "images" that best shows the product's front (brand, name, packaging art) for a thumbnail, not the date or barcode panel; null if none does.
 - date_image: the image id from "images" where the printed date used for the reminder (EXP, else BBF, else MFG) is clearest; null if no image shows a date.
