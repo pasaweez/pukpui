@@ -317,8 +317,8 @@ describe("Photo Batch", () => {
     const card = reply!.messages[0] as unknown as Carousel;
     expect(reply!.messages).toHaveLength(1);
     expect(card.contents.contents.map(texts)).toEqual([
-      [copy.cardIndex(1, 2), "นมสด", "หมดอายุ 5 พ.ย. 69"],
-      [copy.cardIndex(2, 2), "ชีส", "หมดอายุ 31 ม.ค. 70", copy.note.month_end],
+      [copy.cardSaved, copy.cardIndex(1, 2), "นมสด", "หมดอายุ 5 พ.ย. 69"],
+      [copy.cardSaved, copy.cardIndex(2, 2), "ชีส", "หมดอายุ 31 ม.ค. 70", copy.note.month_end],
     ]);
 
     const [user] = await lineUsers();
@@ -410,6 +410,7 @@ describe("Photo Batch", () => {
     expect(messages[2]).toEqual({ type: "text", text: copy.closeUp(["ซอส", "ขวดโหล"]) });
     expect(texts((messages[0] as unknown as Carousel).contents.contents[4]!)).toContain(copy.flag.low_confidence);
     expect(texts((messages[1] as unknown as Carousel).contents.contents[0]!)).toEqual([
+      copy.cardSaved,
       copy.cardIndex(13, 13),
       "ขวดโหล",
       copy.noDate,
@@ -689,7 +690,7 @@ describe("Photos sent one by one", () => {
     expect(second!.messages[0]).toEqual({ type: "text", text: copy.cardUpdated });
     expect(second!.messages).toHaveLength(2);
     const card = (second!.messages[1] as unknown as Carousel).contents.contents;
-    expect(card.map(texts)).toEqual([[copy.cardIndex(1, 1), "นมสด", "หมดอายุ 20 พ.ย. 69"]]);
+    expect(card.map(texts)).toEqual([[copy.cardSaved, copy.cardIndex(1, 1), "นมสด", "หมดอายุ 20 พ.ย. 69"]]);
     const res = await t.app.request(new URL((card[0] as unknown as { hero: { url: string } }).hero.url).pathname);
     const { dominant } = await sharp(Buffer.from(await res.arrayBuffer())).stats();
     expect(dominant.g).toBeGreaterThan(200); // the front (green), not the date photo
@@ -768,6 +769,7 @@ describe("Barcode memory", () => {
     await t2.elapse();
     const card = t2.replies[0]!.messages[0] as unknown as Carousel;
     expect(texts(card.contents.contents[0]!)).toEqual([
+      copy.cardSaved,
       copy.cardIndex(1, 1),
       "น้ำมันปลา Dr.PONG",
       "หมดอายุ 15 ม.ค. 71",
@@ -946,8 +948,8 @@ describe("Items with no printed date", () => {
     expect(t.estimated).toEqual([]);
     // Today is 2026-10-31 (Bangkok); chicken keeps 1 day, eggs 21 (the longest matching table name wins over "ไก่").
     expect(bubbles.map(texts)).toEqual([
-      [copy.cardIndex(1, 2), "อกไก่ ตลาด", "ปุกปุยกะว่าควรกินก่อน 1 พ.ย. 69", copy.flag.estimated],
-      [copy.cardIndex(2, 2), "ไข่ไก่ เบอร์ 2", "ปุกปุยกะว่าควรกินก่อน 21 พ.ย. 69", copy.flag.estimated],
+      [copy.cardSaved, copy.cardIndex(1, 2), "อกไก่ ตลาด", "ปุกปุยกะว่าควรกินก่อน 1 พ.ย. 69", copy.flag.estimated],
+      [copy.cardSaved, copy.cardIndex(2, 2), "ไข่ไก่ เบอร์ 2", "ปุกปุยกะว่าควรกินก่อน 21 พ.ย. 69", copy.flag.estimated],
     ]);
     expect(bubbles[0]!.footer.contents[0]!.action).toMatchObject({ type: "datetimepicker", initial: "2026-11-01" });
     expect(messages.map((m) => m.type)).toEqual(["flex"]); // no close-up request for fresh food
@@ -967,6 +969,7 @@ describe("Items with no printed date", () => {
     const { bubbles, items } = await noDateCard(t2);
     expect(t2.estimated).toEqual(["น้ำบูดู"]);
     expect(texts(bubbles[0]!)).toEqual([
+      copy.cardSaved,
       copy.cardIndex(1, 1),
       "น้ำบูดู",
       "ปุกปุยกะว่าควรกินก่อน 5 พ.ย. 69",
@@ -995,7 +998,13 @@ describe("Items with no printed date", () => {
     const { messages, bubbles, items } = await noDateCard(t);
     expect(t.estimated).toEqual(["ขวดโหล"]);
     expect(await db.shelfLife.count({ where: { source: "haiku" } })).toBe(0); // "don't know" is not stored
-    expect(texts(bubbles[0]!)).toEqual([copy.cardIndex(1, 1), "ขวดโหล", copy.noDate, copy.flag.no_reminder_date]);
+    expect(texts(bubbles[0]!)).toEqual([
+      copy.cardSaved,
+      copy.cardIndex(1, 1),
+      "ขวดโหล",
+      copy.noDate,
+      copy.flag.no_reminder_date,
+    ]);
     expect(bubbles[0]!.footer.contents[0]!.action).not.toHaveProperty("initial");
     expect(messages.at(-1)).toEqual({ type: "text", text: copy.closeUp(["ขวดโหล"]) });
 
@@ -1034,7 +1043,13 @@ describe("Items with no printed date", () => {
       },
     });
     const { bubbles } = await noDateCard(t);
-    expect(texts(bubbles[0]!)).toEqual([copy.cardIndex(1, 1), "ขวดโหล", copy.noDate, copy.flag.no_reminder_date]);
+    expect(texts(bubbles[0]!)).toEqual([
+      copy.cardSaved,
+      copy.cardIndex(1, 1),
+      "ขวดโหล",
+      copy.noDate,
+      copy.flag.no_reminder_date,
+    ]);
   });
 });
 
