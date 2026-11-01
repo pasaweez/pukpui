@@ -3,10 +3,10 @@ import sharp from "sharp";
 import { anthropic, logUsage, SONNET } from "../claude";
 import type { BarcodeHint } from "./barcode";
 
-// Copied from spike/label-reader/src/read.ts (prompt v4; v5 adds front_image and date_image; v6 adds the "BF" marker). Spike-only parts (cache, budget, CLI, batch runner) dropped.
+// Copied from spike/label-reader/src/read.ts (prompt v4; v5 adds front_image and date_image; v6 adds the "BF" marker; v7 adds date_box). Spike-only parts (cache, budget, CLI, batch runner) dropped.
 
-export const PROMPT_VERSION = "v6";
-const LONG_EDGE = 1024;
+export const PROMPT_VERSION = "v7";
+export const LONG_EDGE = 1024;
 
 export const SYSTEM = `You read product labels on kitchen items (inside and outside the fridge) from a Photo Batch: photos a Thai user sent at once. Photos are numbered by the "[image N]" marker before each one. Several photos may show the same product (front, back, lid, bottom), in any order.
 
@@ -27,6 +27,7 @@ For each item:
 - raw_text: the date-related text exactly as printed, across all of the item's images, e.g. "MFG 12/03/24 EXP 12/03/26".
 - front_image: the image id from "images" that best shows the product's front (brand, name, packaging art) for a thumbnail, not the date or barcode panel; null if none does.
 - date_image: the image id from "images" where the printed date used for the reminder (EXP, else BBF, else MFG) is clearest; null if no image shows a date.
+- date_box: [x0, y0, x1, y1], pixel coordinates in date_image as you see it, tightly around that printed date and its marker; null if date_image is null.
 - barcode: one value from the barcode hints for this item's images, or null. Never read barcode digits yourself.
 - confidence: "low" if any date is blurry, cut off, ambiguous in day/month order, or its type is unclear; "medium" if mostly sure; "high" if every date is crisp and unambiguous.
 
@@ -49,6 +50,7 @@ export const SCHEMA = {
           "images",
           "front_image",
           "date_image",
+          "date_box",
           "barcode",
           "mfg",
           "exp",
@@ -63,6 +65,7 @@ export const SCHEMA = {
           images: { type: "array", items: { type: "integer" } },
           front_image: { type: ["integer", "null"] },
           date_image: { type: ["integer", "null"] },
+          date_box: { anyOf: [{ type: "array", items: { type: "number" } }, { type: "null" }] },
           barcode: { type: ["string", "null"] },
           mfg: DATE,
           exp: DATE,
@@ -93,6 +96,7 @@ export type RawItem = {
   images: number[];
   front_image?: number | null; // optional so older fakes and outputs still type-check
   date_image?: number | null; // same
+  date_box?: number[] | null; // same; in date_image as the reader saw it (toJpeg)
   barcode: string | null;
   mfg: string | null;
   exp: string | null;

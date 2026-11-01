@@ -816,51 +816,68 @@ describe("Item photos", () => {
     expect(dominant.b).toBeGreaterThan(200); // image 3 (blue), not image 2
   });
 
-  test("the hero shows the front and the date photo side by side, equal halves; tapping the date half opens it", async () => {
-    const t = setup({ photos, reader: reading({ name: "ซอส", images: [1, 2], front_image: 2, date_image: 1 }) });
+  test("the hero is the front photo over a 3:1 strip cut around the date_box; tapping the strip opens it", async () => {
+    // 40x40 red photo with a black band (the printed date) at y 30-34.
+    const band = new Uint8Array(
+      await sharp({ create: { width: 40, height: 40, channels: 3, background: "#f00" } })
+        .composite([{ input: { create: { width: 40, height: 4, channels: 3, background: "#000" } }, top: 30, left: 0 }])
+        .jpeg()
+        .toBuffer(),
+    );
+    const t = setup({
+      photos: { ...photos, m1: band },
+      reader: reading({ name: "ซอส", images: [1, 2], front_image: 2, date_image: 1, date_box: [10, 30, 30, 34] }),
+    });
     await send(t.app, imageEvent(1), imageEvent(2));
     await t.elapse();
     const [sauce] = (t.replies[0]!.messages[0] as unknown as Carousel).contents.contents;
     type Box = { type: string; contents: (Box & { url?: string })[]; action?: { type: string; uri: string } };
     const box = (sauce as unknown as { hero: Box }).hero;
-    // Two 2:3 halves make the same 4:3 hero as a single photo.
-    const half = { type: "image", size: "full", aspectRatio: "2:3", aspectMode: "cover" };
+    const image = { type: "image", size: "full", aspectMode: "cover" };
     expect(box).toMatchObject({
       type: "box",
-      layout: "horizontal",
+      layout: "vertical",
       contents: [
-        { type: "box", flex: 1, contents: [half] },
-        { type: "box", flex: 1, contents: [half] },
+        { ...image, aspectRatio: "4:3" },
+        { type: "box", contents: [{ ...image, aspectRatio: "3:1" }] },
       ],
     });
-    const [front, date] = [box.contents[0]!.contents[0]!, box.contents[1]!];
-    const dominant = async (url: string) => {
+    const [front, strip] = [box.contents[0]!, box.contents[1]!];
+    const fetch = async (url: string) => {
       const res = await t.app.request(new URL(url).pathname);
       expect(res.status).toBe(200);
-      return (await sharp(Buffer.from(await res.arrayBuffer())).stats()).dominant;
+      return sharp(Buffer.from(await res.arrayBuffer()));
     };
-    expect((await dominant(front!.url!)).g).toBeGreaterThan(200); // image 2 (green) is the front
-    expect(date!.action!.type).toBe("uri");
-    expect(date!.contents[0]!.url).toBe(date!.action!.uri);
-    expect((await dominant(date!.action!.uri)).r).toBeGreaterThan(200); // image 1 (red) is the date photo
+    expect((await (await fetch(front.url!)).stats()).dominant.g).toBeGreaterThan(200); // image 2 (green) is the front
+    expect(strip.action!.type).toBe("uri");
+    expect(strip.contents[0]!.url).toBe(strip.action!.uri);
+    const cut = await fetch(strip.action!.uri);
+    const { width, height } = await cut.metadata();
+    expect(width / height).toBeCloseTo(3, 0); // 20x4 box, padded by 5, grown to 30x10
+    expect((await cut.stats()).channels[0]!.mean).toBeLessThan(200); // the black band is in it, not just red
     const item = await db.item.findFirstOrThrow();
     expect(item.dateThumbKey).toBe(`thumbs/${item.userId}/${item.id}-date.jpg`);
   });
 
-  test("a single full-width front photo when the date photo is the front photo or there is none", async () => {
+  test("the date strip also comes from the front photo; no strip without a usable date_box", async () => {
     const t = setup({
       photos,
       reader: reading(
-        { name: "นม", images: [1], front_image: 1, date_image: 1 },
-        { name: "ชีส", images: [2], front_image: 2, date_image: null },
-        { name: "ไข่", images: [3], date_image: 3 }, // front falls back to image 3 too
+        { name: "นม", images: [1], front_image: 1, date_image: 1, date_box: [0, 0, 8, 2] },
+        { name: "ชีส", images: [2], front_image: 2, date_image: null, date_box: null },
+        { name: "ไข่", images: [3], date_image: 3 }, // no date_box (an older reader output)
+        { name: "เนย", images: [3], date_image: 3, date_box: [5, 5, 5, 9] }, // empty box
       ),
     });
     await send(t.app, imageEvent(1), imageEvent(2), imageEvent(3));
     await t.elapse();
     const bubbles = (t.replies[0]!.messages[0] as unknown as Carousel).contents.contents;
-    expect(bubbles.map((b) => (b as Hero).hero!.type)).toEqual(["image", "image", "image"]);
-    expect((await db.item.findMany()).map((it) => it.dateThumbKey)).toEqual([null, null, null]);
+    expect(bubbles.map((b) => (b as Hero).hero!.type)).toEqual(["box", "image", "image", "image"]);
+    const keys = (await db.item.findMany({ orderBy: { name: "asc" } })).map((it) => [
+      it.name,
+      it.dateThumbKey !== null,
+    ]);
+    expect(Object.fromEntries(keys)).toEqual({ นม: true, ชีส: false, ไข่: false, เนย: false });
   });
 
   test("each bubble shows its Item's front photo, served by the server; a tampered or unknown token gets 404", async () => {
@@ -1405,9 +1422,9 @@ describe("Review log (photos where the date was missed)", () => {
     const prefix = `review/${user!.id}/${batch.id}/`;
 
     expect([item("นมสด"), item("ซอส"), item("ชา")].map((it) => [it.readFlags, it.promptVersion])).toEqual([
-      [[], "v6"],
-      [["no_reminder_date"], "v6"],
-      [["unlabeled_date"], "v6"],
+      [[], "v7"],
+      [["no_reminder_date"], "v7"],
+      [["unlabeled_date"], "v7"],
     ]);
     expect([...t.stored.keys()].filter((k) => k.startsWith("review/")).toSorted()).toEqual([
       `${prefix}2.jpg`,
