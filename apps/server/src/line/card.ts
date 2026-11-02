@@ -70,7 +70,7 @@ function bubble(it: CardItem, i: number, n: number): messagingApi.FlexBubble {
       spacing: "sm",
       contents: [
         { type: "text", text: copy.cardSaved, size: "xs", weight: "bold", color: OK },
-        small(copy.cardIndex(i + 1, n), MUTED),
+        ...(n > 1 ? [small(copy.cardIndex(i + 1, n), MUTED)] : []),
         { type: "text", text: it.name || "?", weight: "bold", size: "md", wrap: true },
         { type: "text", text: date, size: "sm", wrap: true },
         ...it.notes.map((k) => small(copy.note[k], MUTED)),
