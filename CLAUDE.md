@@ -35,5 +35,5 @@ See `.scratch/server/conventions.md` (Environments, Live chat check). In short:
 
 ## Git
 
-- Commit to `main`; never push (the developer pushes).
+- Commit to `main`; push to `origin/main` when the developer asks (e.g. before a deploy).
 - Never commit `.env*` (except `.env.example`) or photos.
