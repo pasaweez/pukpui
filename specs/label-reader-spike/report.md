@@ -9,8 +9,8 @@ Date: 2026-10-31. Total spend: $7.90 of $20.
 | Model | Sonnet 5.5 (`claude-sonnet-5-5`) |
 | Image long edge | 1024 px (JPEG q85) |
 | Effort | low |
-| Prompt / schema | `SYSTEM` and `SCHEMA` in `spike/label-reader/src/read.ts`, version v4 |
-| Interpret | `spike/label-reader/src/interpret.ts` (v4: unlabeled-date fallback) |
+| Prompt / schema | `SYSTEM` and `SCHEMA` in `spikes/label-reader/src/read.ts`, version v4 |
+| Interpret | `spikes/label-reader/src/interpret.ts` (v4: unlabeled-date fallback) |
 | Cost | ~$0.0045 per Item, ~$0.06 per 25-photo Photo Batch |
 
 Result on the test split (43 Items, 3 batches): **90.7% Reminder Date accuracy, zero Silent Errors**. Every wrong Reminder Date carries a Flag. The 95% target was not reached; the developer accepted this result.

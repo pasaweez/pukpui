@@ -10,13 +10,13 @@ Decisions from the design session. The LINE bot server is built first. See `docs
   - lint, format and typecheck: `vp check` (Oxlint, Oxfmt, tsgo)
   - task runner and cache: Vite Task
   - Turborepo is the fallback if `vp` does not work with Bun workspaces. Try an empty workspace first.
-  - Result (ticket 01): `vite-plus` works with Bun workspaces. It is a root devDependency, configured in the root `vite.config.ts` (type-aware lint plus typecheck on; `spike/`, `specs/`, `docs/`, `*.md` and `*.html` ignored). Run `bun run check`.
+  - Result (ticket 01): `vite-plus` works with Bun workspaces. It is a root devDependency, configured in the root `vite.config.ts` (type-aware lint plus typecheck on; `spikes/`, `specs/`, `docs/`, `*.md` and `*.html` ignored). Run `bun run check`.
 - Apps:
   - `apps/server` (`@pukpui/server`): the single backend process.
   - `apps/liff` (`@pukpui/liff`): Vite + React.
   - `apps/admin`: later, not built now.
 - Packages: `packages/tsconfig` only. No shared packages until a second consumer exists.
-- `spike/` stays outside the workspaces as frozen reference.
+- `spikes/` stays outside the workspaces as frozen reference.
 
 ## apps/server
 
@@ -48,7 +48,7 @@ Decisions from the design session. The LINE bot server is built first. See `docs
   - Domain tables point `user_id` at `user.id`: items, barcodes, photo_batches, reminders (from the PRD).
 - **Photos:** MinIO through `Bun.S3Client`.
   - Bucket `photos`, with prefixes `originals/`, `thumbs/` and `review/` (ticket 18: photos where the date was missed, kept until delete-all).
-  - Export review cases to spike fixtures: from `apps/server`, `bun --env-file=../../.env scripts/export-review.ts`. It queries Items whose `read_flags` show a missed date and writes one `spike/label-reader/fixtures/review-<read date>-<n>/` per Photo Batch (photos `01.jpg`…, gitignored; `expected.draft.json` prefilled with the User's date; `items.json` listing the Item ids, so a rerun skips them). Check the draft and save it as `expected.json` before the spike scores it.
+  - Export review cases to spike fixtures: from `apps/server`, `bun --env-file=../../.env scripts/export-review.ts`. It queries Items whose `read_flags` show a missed date and writes one `spikes/label-reader/fixtures/review-<read date>-<n>/` per Photo Batch (photos `01.jpg`…, gitignored; `expected.draft.json` prefilled with the User's date; `items.json` listing the Item ids, so a rerun skips them). Check the draft and save it as `expected.json` before the spike scores it.
   - A lifecycle rule deletes `originals/` 30 days after upload. The PRD says 30 days after confirmation; the developer accepted this simplification.
   - Deleting a User must also delete their objects, because a DB cascade does not reach MinIO.
   - Result (ticket 03): MinIO no longer publishes images (`minio/minio` and `quay.io/minio/*` are gone), so `compose.yaml` uses Chainguard's daily rebuild `cgr.dev/chainguard/minio`. Root credentials are the `S3_*` values from the root `.env`. The one-off `minio-init` service (`cgr.dev/chainguard/minio-client:latest-dev`, which has a shell) creates the bucket and imports the `originals/` 30-day lifecycle rule; `mc ilm import` replaces the rules, so reruns are safe. Start both with `docker compose up -d minio minio-init`. Keys: `originals/<userId>/<batchId>/<imageId>.<ext>`. `Bun.S3Client` works against it with only `endpoint`, keys and `bucket`.
@@ -63,7 +63,7 @@ See ADR 0002.
 
 ## Label reader
 
-- Copy `read.ts`, `interpret.ts` and `interpret.test.ts` from `spike/label-reader` into `src/label-reader/`.
+- Copy `read.ts`, `interpret.ts` and `interpret.test.ts` from `spikes/label-reader` into `src/label-reader/`.
 - Replace `sips` with `sharp` (1024 px long edge, JPEG q85).
 - Drop the spike-only parts: image cache, budget ledger, batch runner.
 - Fixed settings: Sonnet 5.5, effort low, `PROMPT_VERSION` v4.
@@ -93,7 +93,7 @@ Each ticket that changes chat behaviour ends with the agent chatting with the de
 
 - Use ego-browser (run `ego-browser skill` first). The developer's LINE account is already signed in to the LINE Chrome extension there. Open the chat with "ปุกปุย [DEV]" (`@147mgygl`) only. Never open, message or change the production OA, which sits under the same LINE account.
 - Send text by typing into the chat box. Send photos with `setInputFiles()` on the extension's file input.
-- Photos come from `spike/label-reader/fixtures/batch-*/`. They are HEIC, so convert copies to JPEG in `$TMPDIR` first (`sips -s format jpeg`). Never copy them into the repo. Batches with `expected.json` give the ground truth to compare the card against.
+- Photos come from `spikes/label-reader/fixtures/batch-*/`. They are HEIC, so convert copies to JPEG in `$TMPDIR` first (`sips -s format jpeg`). Never copy them into the repo. Batches with `expected.json` give the ground truth to compare the card against.
 - Read the reply from the chat (snapshot or screenshot) and record what was sent and what came back in the ticket's checklist note.
 - The developer's phone check stays as a final sign-off; the agent check comes first so problems are found without the developer.
 - How to drive the extension (found in ticket 01):

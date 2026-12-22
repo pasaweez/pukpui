@@ -1,7 +1,7 @@
 import { defineConfig } from "vite-plus";
 
 // ponytail: check only the workspaces; spike, docs and mockups stay as written.
-const ignorePatterns = ["spike/**", "specs/**", "scratch/**", "docs/**", "promo/**", "*.md", "*.html", "**/prisma/generated/**"];
+const ignorePatterns = ["spikes/**", "specs/**", "scratch/**", "docs/**", "promo/**", "*.md", "*.html", "**/prisma/generated/**"];
 
 export default defineConfig({
   fmt: { ignorePatterns, printWidth: 120 },

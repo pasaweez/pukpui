@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { anthropic, logUsage, SONNET } from "../claude";
 import type { BarcodeHint } from "./barcode";
 
-// Copied from spike/label-reader/src/read.ts (prompt v4; v5 adds front_image and date_image; v6 adds the "BF" marker; v7 adds date_box; v8: a marker covers a date on the next line, separator-less dates like "120127" are DDMMYY). Spike-only parts (cache, budget, CLI, batch runner) dropped.
+// Copied from spikes/label-reader/src/read.ts (prompt v4; v5 adds front_image and date_image; v6 adds the "BF" marker; v7 adds date_box; v8: a marker covers a date on the next line, separator-less dates like "120127" are DDMMYY). Spike-only parts (cache, budget, CLI, batch runner) dropped.
 
 export const PROMPT_VERSION = "v8";
 export const LONG_EDGE = 1024;
