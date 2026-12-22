@@ -1,12 +1,12 @@
 ## Language
 
-All agent-facing documents must be written in English: `CLAUDE.md`, `CONTEXT.md`, `docs/adr/`, `docs/agents/`, specs and issues under `.scratch/`, prompts, and code comments. Thai domain terms may appear in parentheses after the English term. End-user copy (LINE messages, LIFF, rich menu, mockup) stays in Thai.
+All agent-facing documents must be written in English: `CLAUDE.md`, `CONTEXT.md`, `docs/adr/`, `docs/agents/`, specs and issues under `specs/`, prompts, and code comments. Thai domain terms may appear in parentheses after the English term. End-user copy (LINE messages, LIFF, rich menu, mockup) stays in Thai.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues and specs live as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+Issues and specs live as local markdown files under `specs/<feature>/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -26,7 +26,7 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 
 ## Server dev runbook
 
-See `.scratch/server/conventions.md` (Environments, Live chat check). In short:
+See `specs/server/conventions.md` (Environments, Live chat check). In short:
 
 - Dev server: `bun run dev` on :3000, run detached with `nohup`, log `/tmp/pukpui-dev.log`; `--watch` reloads code, restart only for new env vars or deps.
 - Tailscale Funnel points https://<your-tailnet-host>.ts.net at :3000.
