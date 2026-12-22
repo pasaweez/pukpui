@@ -20,7 +20,7 @@ LINE OA ช่วยจำวันหมดอายุของในครั
 
 - `apps/server` Bun + Hono + Prisma (Postgres) + MinIO เก็บรูป
 - `brand/` ไอคอนและรูปปก (`icon-dev` / `icon-prod` สำหรับ OA dev และ prod)
-- `spike/label-reader` fixture สำหรับจูน prompt อ่านฉลาก
+- `spikes/label-reader` fixture สำหรับจูน prompt อ่านฉลาก
 - `specs/` spec และ issue (ดู `docs/agents/issue-tracker.md`)
 
 ## รันในเครื่อง

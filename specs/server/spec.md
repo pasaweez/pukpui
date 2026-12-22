@@ -197,7 +197,7 @@ Every reply uses a reply token; push is used only for the one daily reminder per
    - Call the tick function with a chosen clock.
    - Assert who got pushed, what was in it, and that a second tick (or a "restart") on the same day pushes nothing.
 3. **Interpret unit tests.**
-   - Copied from the spike as prior art (`spike/label-reader/src/interpret.test.ts`): pure date logic, including the new range-check and month-end rules.
+   - Copied from the spike as prior art (`spikes/label-reader/src/interpret.test.ts`): pure date logic, including the new range-check and month-end rules.
 
 **Not tested in CI:**
 

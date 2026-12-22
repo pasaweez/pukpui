@@ -1,4 +1,4 @@
-// Exports the review log into spike fixtures: one spike/label-reader/fixtures/review-<read date>-<n>/ per Photo Batch
+// Exports the review log into spike fixtures: one spikes/label-reader/fixtures/review-<read date>-<n>/ per Photo Batch
 // with Items whose read_flags show a missed date: their photos from review/ (01.jpg…), expected.draft.json in the spike's
 // ground-truth format (Reminder Date prefilled when the User set it) and items.json (the Item ids, so a rerun skips them).
 // Run from apps/server: bun --env-file=../../.env scripts/export-review.ts
@@ -64,7 +64,7 @@ if (import.meta.main) {
     secretAccessKey: Bun.env.S3_SECRET_ACCESS_KEY!,
     bucket: Bun.env.S3_BUCKET!,
   });
-  const made = await exportReview(db, storage, join(import.meta.dir, "../../../spike/label-reader/fixtures"));
+  const made = await exportReview(db, storage, join(import.meta.dir, "../../../spikes/label-reader/fixtures"));
   console.log(
     `${made.length} new review fixture(s): ${made.join(", ")}; check each draft, then save it as expected.json`,
   );
