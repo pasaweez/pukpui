@@ -37,3 +37,4 @@ See `specs/server/conventions.md` (Environments, Live chat check). In short:
 
 - Commit to `main`; push to `origin/main` when the developer asks (e.g. before a deploy).
 - Never commit `.env*` (except `.env.example`) or photos.
+- Fixture photos for `spikes/label-reader` are not on disk. They live in the owner's personal Google Drive at `My Drive/pukpui/label-reader-fixtures/` (same layout as `fixtures/`). Copy them in only when a task needs them, and delete the local copies when it ends. After `scripts/export-review.ts` adds a batch, copy the new batch to that Drive folder.
