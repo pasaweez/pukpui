@@ -3,10 +3,11 @@
 .env
 .env.*
 .git
-.scratch
+specs
 docs
 spike
 *.png
 *.svg
 *.pdf
 *.html
+scratch

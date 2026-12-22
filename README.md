@@ -21,7 +21,7 @@ LINE OA ช่วยจำวันหมดอายุของในครั
 - `apps/server` Bun + Hono + Prisma (Postgres) + MinIO เก็บรูป
 - `brand/` ไอคอนและรูปปก (`icon-dev` / `icon-prod` สำหรับ OA dev และ prod)
 - `spike/label-reader` fixture สำหรับจูน prompt อ่านฉลาก
-- `.scratch/` spec และ issue (ดู `docs/agents/issue-tracker.md`)
+- `specs/` spec และ issue (ดู `docs/agents/issue-tracker.md`)
 
 ## รันในเครื่อง
 
@@ -34,7 +34,7 @@ bun run check          # lint, format, typecheck
 bun run test
 ```
 
-LINE ต้องเรียก webhook ผ่าน HTTPS (dev ใช้ Tailscale Funnel) รายละเอียดอยู่ใน `.scratch/server/conventions.md`
+LINE ต้องเรียก webhook ผ่าน HTTPS (dev ใช้ Tailscale Funnel) รายละเอียดอยู่ใน `specs/server/conventions.md`
 
 ## Production
 

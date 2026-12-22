@@ -10,7 +10,7 @@ Decisions from the design session. The LINE bot server is built first. See `docs
   - lint, format and typecheck: `vp check` (Oxlint, Oxfmt, tsgo)
   - task runner and cache: Vite Task
   - Turborepo is the fallback if `vp` does not work with Bun workspaces. Try an empty workspace first.
-  - Result (ticket 01): `vite-plus` works with Bun workspaces. It is a root devDependency, configured in the root `vite.config.ts` (type-aware lint plus typecheck on; `spike/`, `.scratch/`, `docs/`, `*.md` and `*.html` ignored). Run `bun run check`.
+  - Result (ticket 01): `vite-plus` works with Bun workspaces. It is a root devDependency, configured in the root `vite.config.ts` (type-aware lint plus typecheck on; `spike/`, `specs/`, `docs/`, `*.md` and `*.html` ignored). Run `bun run check`.
 - Apps:
   - `apps/server` (`@pukpui/server`): the single backend process.
   - `apps/liff` (`@pukpui/liff`): Vite + React.
