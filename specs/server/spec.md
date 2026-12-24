@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Conventions, layout and tooling decisions: `conventions.md` (same folder). ADRs: `docs/adr/0001`, `docs/adr/0002`. Glossary: `CONTEXT.md`. Product source: `docs/prd.pdf`, `README.md`, `docs/line-oa-mockup.html`.
+Conventions, layout and tooling decisions: `conventions.md` (same folder). ADRs: `docs/adr/0001`, `docs/adr/0002`. Glossary: `CONTEXT.md`. Product source: `docs/prd.md`, `README.md`, `docs/line-oa-mockup.html`.
 
 ## Problem Statement
 
