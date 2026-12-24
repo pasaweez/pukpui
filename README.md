@@ -38,7 +38,7 @@ LINE ต้องเรียก webhook ผ่าน HTTPS (dev ใช้ Tails
 
 ## Production
 
-รันบนเครื่องแล็บ `helix-hs-01` ด้วย `compose.prod.yaml` ผ่าน Cloudflare Tunnel ที่ https://pukpui.helix-code-labs.com ทุก push เข้า `main` จะ build image `ghcr.io/pasaweez/pukpui-server` (tag เป็น SHA) และ deploy โดยตั้ง `PUKPUI_IMAGE_TAG`
+รันบน home server `helix-hs-01` ด้วย `compose.prod.yaml` ผ่าน Cloudflare Tunnel ที่ https://pukpui.helix-code-labs.com ทุก push เข้า `main` จะ build image `ghcr.io/pasaweez/pukpui-server` (tag เป็น SHA) และ deploy โดยตั้ง `PUKPUI_IMAGE_TAG`
 
 ## น้ำเสียงปุกปุย
 

@@ -8,8 +8,8 @@ argument-hint: "[sha | rollback]"
 
 Production is the `pukpui-prod` Compose stack on `helix-hs-01`, pulling `ghcr.io/pasaweez/pukpui-server:<sha>` built by the `server-image` workflow. The procedure lives in the lab runbook; this skill only adds the pukpui-side checks around it. Don't copy runbook commands into this file — they'd drift.
 
-- Runbook (source of truth): `../../HELIX Code Labs/HELIX Home Lab/docs/runbooks/deploy-pukpui.md`
-- Lab rules it runs under: `../../HELIX Code Labs/HELIX Home Lab/CLAUDE.md` sections 7–9 (dry run, pre-change copy, rollback, `# helix:checked`, journal, no secrets on the command line)
+- Runbook (source of truth): `../../HELIX Code Labs/HELIX Home Server/docs/runbooks/deploy-pukpui.md`
+- Home server rules it runs under: `../../HELIX Code Labs/HELIX Home Server/CLAUDE.md` sections 7–9 (dry run, pre-change copy, rollback, `# helix:checked`, journal, no secrets on the command line)
 
 ## Steps
 
