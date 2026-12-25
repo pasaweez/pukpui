@@ -43,7 +43,7 @@ LINE calls the webhook over HTTPS only. In development I use Tailscale Funnel. T
 
 ## Production
 
-Pukpui runs on my home server with `compose.prod.yaml`, behind a Cloudflare Tunnel, at https://pukpui.helix-code-labs.com. Every push to `main` builds the image `ghcr.io/pasaweez/pukpui-server`, tagged with the commit SHA. To deploy, set `PUKPUI_IMAGE_TAG`.
+Pukpui runs on my home server with `compose.prod.yaml`, behind a Cloudflare Tunnel, at `pukpui.helix-code-labs.com`. Every push to `main` builds the image `ghcr.io/pasaweez/pukpui-server`, tagged with the commit SHA. To deploy, set `PUKPUI_IMAGE_TAG`.
 
 ## Pukpui's voice (น้ำเสียงปุกปุย)
 
