@@ -1,10 +1,12 @@
-<p align="center">
-  <img src="brand/icon.png" alt="Pukpui, a round white fluffy friend with a green party hat" width="160">
-</p>
-
 # pukpui
 
 Pukpui (ปุกปุย) is a LINE bot that remembers when the food in your kitchen expires, in the fridge and out of it. Send a photo of the label. Pukpui reads the date, remembers it, and nudges you before the food expires. The bot speaks Thai.
+
+<p align="center">
+  <img src="docs/showcase/chat.gif" width="300" alt="A chat in Thai: send photos of a milk label and a yogurt label, Pukpui saves both dates, reminds you 3 days before the milk expires, you tap the button that says it is finished, and you ask what expires soon.">
+</p>
+
+The chat is drawn in code with the bot's real replies. It is not a screen recording.
 
 Read more: the [product requirements](docs/prd.md), the [chat mockup](docs/line-oa-mockup.html), the domain terms in [CONTEXT.md](CONTEXT.md), and the [decisions](docs/adr/).
 
